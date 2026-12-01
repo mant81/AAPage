@@ -1,0 +1,21 @@
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: docs/06_iac/Dockerfile
+    image: dimpage-local:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx768m"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - dimpage-data:/var/lib/dimpage
+    stop_grace_period: 30s
+volumes:
+  dimpage-data:

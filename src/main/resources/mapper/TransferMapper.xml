@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.TransferMapper">
+ <insert id="insert">INSERT INTO dim_data_transfers(owner_id,id,kind,state,token_hash,created_ms,expires_ms,base_hash,payload,receipt)
+ VALUES(#{owner},#{id},#{kind},#{state},#{hash},#{created},#{expires},#{base},#{payload},#{receipt})</insert>
+ <select id="lock" resultType="map">SELECT id AS "id",kind AS "kind",state AS "state",token_hash AS "hash",created_ms AS "created",expires_ms AS "expires",base_hash AS "base",payload AS "payload",receipt AS "receipt" FROM dim_data_transfers WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE</select>
+ <update id="finish">UPDATE dim_data_transfers SET state=#{state},payload=NULL,receipt=#{receipt} WHERE owner_id=#{owner} AND id=#{id}</update>
+ <select id="history" resultType="map">SELECT id AS "id",kind AS "kind",state AS "state",created_ms AS "created",expires_ms AS "expires",receipt AS "receipt" FROM dim_data_transfers WHERE owner_id=#{owner} ORDER BY created_ms DESC,id LIMIT 20</select>
+ <update id="expire">UPDATE dim_data_transfers SET state='EXPIRED',payload=NULL WHERE expires_ms&lt;=#{now} AND state='READY'</update>
+ <delete id="prune">DELETE FROM dim_data_transfers WHERE expires_ms&lt;#{before}</delete>
+</mapper>

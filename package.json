@@ -1,0 +1,48 @@
+{
+  "name": "dimpage",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:editor": "esbuild frontend/editor.js --bundle --minify --outfile=src/main/resources/static/editor.js && node scripts/frontend-notices.mjs",
+    "check": "node --check src/main/resources/static/app.js && node --check src/main/resources/static/calendar.js && node --check src/main/resources/static/private-workspace.js && node --check src/main/resources/static/data-transfer.js && node --check src/main/resources/static/admin.js && node --check src/main/resources/static/enhancements.js && node --check src/main/resources/static/service-worker.js && node --check src/main/resources/static/collaboration.js && node --check src/main/resources/static/attachments.js && node --check src/main/resources/static/member-mfa.js && node --check src/main/resources/static/push.js",
+    "test:crypto": "node --test tests/vault-crypto.test.mjs tests/backup-crypto.test.mjs tests/attachment-crypto.test.mjs tests/push-worker.test.mjs",
+    "test:browser": "node tests/phase-zero.browser.mjs",
+    "test:browser:pages": "node tests/phase-one.browser.mjs",
+    "test:browser:tasks": "node tests/task-linking.browser.mjs",
+    "test:browser:calendar": "node tests/calendar-reminders.browser.mjs",
+    "test:browser:private": "node tests/private-workspace.browser.mjs",
+    "test:browser:transfer": "node tests/data-transfer.browser.mjs",
+    "test:browser:quality": "node tests/interaction-quality.browser.mjs",
+    "test:browser:admin": "node tests/admin-operations.browser.mjs",
+    "test:browser:enhancements": "node tests/phase-four.browser.mjs",
+    "test:browser:collaboration": "node tests/collaboration-attachments.browser.mjs",
+    "test:browser:mfa": "node tests/member-mfa.browser.mjs",
+    "test:backup:cli": "node tests/backup-maintenance.cli.mjs",
+    "test:performance": "node tests/phase-three-performance.mjs",
+    "test:performance:concurrent": "node tests/phase-three-concurrency.mjs",
+    "test:performance:reminders": "node tests/phase-three-reminder-load.mjs",
+    "test:performance:ui": "node tests/phase-three-large-ui.mjs",
+    "test:performance:soak": "node tests/phase-three-soak.mjs",
+    "test:deployment": "node tests/deployment-drill.mjs",
+    "test:browser:engines": "node tests/cross-browser.browser.mjs",
+    "test:local-runtime": "node tests/local-runtime.browser.mjs",
+    "test:keys:cli": "node tests/mfa-key-maintenance.cli.mjs",
+    "test:contrast": "node tests/contrast-review.mjs",
+    "test:browser:legal": "node tests/legal-pages.browser.mjs"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.35.0",
+    "@tiptap/extension-table": "^3.35.0",
+    "@tiptap/extension-task-item": "^3.35.0",
+    "@tiptap/extension-task-list": "^3.35.0",
+    "@tiptap/markdown": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "esbuild": "^0.28.2",
+    "playwright": "1.65.1",
+    "prettier": "3.10.1"
+  }
+}

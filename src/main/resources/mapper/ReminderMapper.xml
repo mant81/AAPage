@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.ReminderMapper">
+ <sql id="fields">owner_id AS "owner",id AS "id",resource_type AS "type",resource_id AS "resource",occurrence_key AS "occurrence",occurrence_ms AS "start",due_ms AS "due",scheduled_ms AS "scheduled",state AS "state",attempts AS "attempts",snoozed AS "snoozed",snooze_minutes AS "minutes"</sql>
+ <select id="activeOwner" resultType="int">SELECT COUNT(*) FROM dim_users WHERE id=#{owner} AND status='ACTIVE'</select>
+ <select id="owners" resultType="string">SELECT w.owner_id FROM dim_workspaces w JOIN dim_users u ON u.id=w.owner_id WHERE u.status='ACTIVE'</select>
+ <select id="jobs" resultType="map">SELECT <include refid="fields"/> FROM dim_reminders WHERE owner_id=#{owner}</select>
+ <select id="job" resultType="map">SELECT <include refid="fields"/> FROM dim_reminders WHERE owner_id=#{owner} AND id=#{id}</select>
+ <select id="lockJob" resultType="map">SELECT <include refid="fields"/> FROM dim_reminders WHERE owner_id=#{owner} AND id=#{id} FOR UPDATE</select>
+ <insert id="insertJob">INSERT INTO dim_reminders(owner_id,id,resource_type,resource_id,occurrence_key,occurrence_ms,due_ms,scheduled_ms,state,attempts,snoozed,snooze_minutes)
+ VALUES(#{owner},#{id},#{type},#{resource},#{occurrence},#{start},#{due},#{scheduled},#{state},#{attempts},#{snoozed},#{minutes})</insert>
+ <update id="updateJob">UPDATE dim_reminders SET occurrence_ms=#{start},due_ms=#{due},scheduled_ms=#{scheduled},state=#{state},attempts=#{attempts} WHERE owner_id=#{owner} AND id=#{id}</update>
+ <select id="due" resultType="map">SELECT <include refid="fields"/> FROM dim_reminders WHERE state='PENDING' AND due_ms&lt;=#{now} ORDER BY due_ms,owner_id,id LIMIT 100</select>
+ <sql id="noteFields">id AS "id",reminder_id AS "reminder",notification_json AS "json",created_ms AS "created",read_ms AS "readAt"</sql>
+ <select id="notifications" resultType="map">SELECT <include refid="noteFields"/> FROM dim_notifications WHERE owner_id=#{owner} ORDER BY created_ms DESC,id DESC</select>
+ <select id="notification" resultType="map">SELECT <include refid="noteFields"/> FROM dim_notifications WHERE owner_id=#{owner} AND id=#{id}</select>
+ <insert id="insertNotification">INSERT INTO dim_notifications(owner_id,id,reminder_id,notification_json,created_ms,read_ms) VALUES(#{owner},#{id},#{reminder},#{json},#{created},#{readAt})</insert>
+ <update id="read">UPDATE dim_notifications SET read_ms=#{now} WHERE owner_id=#{owner} AND id=#{id} AND read_ms IS NULL</update>
+ <update id="readAll">UPDATE dim_notifications SET read_ms=#{now} WHERE owner_id=#{owner} AND read_ms IS NULL</update>
+ <delete id="removeUnread">DELETE FROM dim_notifications WHERE owner_id=#{owner} AND id=#{id} AND read_ms IS NULL</delete>
+</mapper>

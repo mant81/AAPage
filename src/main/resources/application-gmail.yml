@@ -1,0 +1,5 @@
+# Enable with --spring.profiles.active=gmail (or mariadb,gmail).
+dimpage:
+  mail:
+    mode: smtp
+    from: ${DIMPAGE_MAIL_FROM:${SMTP_USERNAME}}

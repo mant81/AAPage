@@ -1,0 +1,11 @@
+.gradle/
+build/
+data/
+.tooling/
+*.log
+.idea/
+.classpath
+.project
+.settings/
+
+node_modules/

@@ -1,0 +1,41 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+group = 'com.dimpage'
+version = '0.1.0'
+description = 'DIMPage personal knowledge workspace'
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-mysql'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.83'
+    implementation 'com.eatthepath:java-otp:0.4.0'
+    implementation('nl.martijndwars:web-push:5.1.2') {
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'org.asynchttpclient'
+        exclude group: 'com.beust'
+        exclude group: 'org.bitbucket.b_c'
+    }
+    implementation 'org.bitbucket.b_c:jose4j:0.9.6'
+    runtimeOnly 'com.h2database:h2'
+    runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+tasks.named('test') {
+    useJUnitPlatform()
+    doFirst { systemProperty 'dimpage.test.runtimeClasspath', sourceSets.main.runtimeClasspath.asPath }
+    inputs.property('mariadbTestUrl', providers.environmentVariable('DIMPAGE_TEST_MARIADB_URL').orElse('disabled'))
+}
+
+springBoot { mainClass = 'com.dimpage.DimPageApplication' }

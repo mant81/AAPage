@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.PageMapper">
+ <sql id="pageFields">id AS "id",space_id AS "space",parent_id AS "parent",page_json AS "json",revision AS "revision",position AS "position",deleted_group AS "group",updated_at AS "updated"</sql>
+ <sql id="spaceFields">id AS "id",name AS "name",color AS "color",position AS "position",revision AS "revision",deleted_group AS "group"</sql>
+ <select id="lockWorkspace" resultType="map">SELECT revision AS "revision",payload AS "payload",pages_protocol AS "protocol" FROM dim_workspaces WHERE owner_id=#{owner} FOR UPDATE</select>
+ <update id="writeMetadata">UPDATE dim_workspaces SET payload=#{payload},revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE owner_id=#{owner} AND revision=#{revision} AND pages_protocol=2</update>
+ <update id="cutover">UPDATE dim_workspaces SET payload=#{payload},pages_protocol=2 WHERE owner_id=#{owner}</update>
+ <select id="spaces" resultType="map">SELECT <include refid="spaceFields"/> FROM dim_spaces WHERE owner_id=#{owner} ORDER BY position,id</select>
+ <select id="space" resultType="map">SELECT <include refid="spaceFields"/> FROM dim_spaces WHERE owner_id=#{owner} AND id=#{id}</select>
+ <insert id="insertSpace">INSERT INTO dim_spaces(owner_id,id,name,color,position,revision,deleted_group) VALUES(#{owner},#{id},#{name},#{color},#{position},#{revision},#{group})</insert>
+ <update id="updateSpace">UPDATE dim_spaces SET name=#{name},color=#{color},position=#{position},revision=#{revision},deleted_group=#{group} WHERE owner_id=#{owner} AND id=#{id} AND revision=#{expected}</update>
+ <select id="pages" resultType="map">SELECT <include refid="pageFields"/> FROM dim_pages WHERE owner_id=#{owner} ORDER BY position,id</select>
+ <select id="page" resultType="map">SELECT <include refid="pageFields"/> FROM dim_pages WHERE owner_id=#{owner} AND id=#{id}</select>
+ <insert id="insertPage">INSERT INTO dim_pages(owner_id,id,space_id,parent_id,title,body,page_json,revision,position,deleted_group,updated_at)
+ VALUES(#{owner},#{id},#{space},#{parent},#{title},#{body},#{json},#{revision},#{position},#{group},#{updated})</insert>
+ <update id="updatePage">UPDATE dim_pages SET space_id=#{space},parent_id=#{parent},title=#{title},body=#{body},page_json=#{json},revision=#{revision},position=#{position},deleted_group=#{group},updated_at=#{updated}
+ WHERE owner_id=#{owner} AND id=#{id} AND revision=#{expected}</update>
+ <update id="detach">UPDATE dim_pages SET parent_id=NULL WHERE owner_id=#{owner} AND id=#{id}</update>
+ <insert id="history">INSERT INTO dim_page_revisions(owner_id,page_id,revision,page_json,created_at) VALUES(#{owner},#{id},#{revision},#{json},#{updated})</insert>
+ <select id="revisions" resultType="map">SELECT revision AS "revision",created_at AS "time" FROM dim_page_revisions WHERE owner_id=#{owner} AND page_id=#{id} ORDER BY revision DESC</select>
+ <select id="revision" resultType="map">SELECT revision AS "revision",page_json AS "json",created_at AS "time" FROM dim_page_revisions WHERE owner_id=#{owner} AND page_id=#{id} AND revision=#{revision}</select>
+ <delete id="deleteShares">DELETE FROM dim_page_shares WHERE owner_id=#{owner} AND page_id=#{id}</delete>
+ <delete id="deleteTags">DELETE FROM dim_page_tags WHERE owner_id=#{owner} AND page_id=#{id}</delete>
+ <insert id="insertTag">INSERT INTO dim_page_tags(owner_id,page_id,tag) VALUES(#{owner},#{id},#{tag})</insert>
+ <delete id="deleteVisit">DELETE FROM dim_page_visits WHERE owner_id=#{owner} AND page_id=#{id}</delete>
+ <insert id="insertVisit">INSERT INTO dim_page_visits(owner_id,page_id,visited_at) VALUES(#{owner},#{id},CURRENT_TIMESTAMP)</insert>
+ <select id="recent" resultType="string">SELECT v.page_id FROM dim_page_visits v JOIN dim_pages p ON p.owner_id=v.owner_id AND p.id=v.page_id WHERE v.owner_id=#{owner} AND p.deleted_group IS NULL ORDER BY v.visited_at DESC LIMIT 20</select>
+ <select id="search" resultType="map">
+ SELECT <include refid="pageFields"/> FROM dim_pages p WHERE owner_id=#{owner} AND deleted_group IS NULL
+ AND (LOWER(title) LIKE #{pattern} ESCAPE '!' OR LOWER(body) LIKE #{pattern} ESCAPE '!'
+ OR EXISTS(SELECT 1 FROM dim_page_tags t WHERE t.owner_id=p.owner_id AND t.page_id=p.id AND t.tag LIKE #{pattern} ESCAPE '!'))
+ <if test="space != null and space != ''">AND space_id=#{space}</if>
+ <if test="after != null">AND updated_at&gt;=#{after}</if>
+ <if test="tag != null and tag != ''">AND EXISTS(SELECT 1 FROM dim_page_tags t WHERE t.owner_id=p.owner_id AND t.page_id=p.id AND t.tag=#{tag})</if>
+ ORDER BY updated_at DESC,id
+ </select>
+</mapper>

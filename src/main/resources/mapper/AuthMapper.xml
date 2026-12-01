@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.AuthMapper">
+ <select id="lockUser" resultType="string">SELECT id FROM dim_users WHERE id=#{owner} FOR UPDATE</select>
+ <select id="findDevice" resultType="int">SELECT COUNT(*) FROM dim_auth_devices WHERE owner_id=#{owner} AND device_hash=#{hash}</select>
+ <insert id="insertDevice">INSERT INTO dim_auth_devices(owner_id,device_hash) VALUES(#{owner},#{hash})</insert>
+ <update id="touchDevice">UPDATE dim_auth_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE owner_id=#{owner} AND device_hash=#{hash}</update>
+ <insert id="insertToken">INSERT INTO dim_auth_tokens(token_hash,owner_id,purpose,expires_at) VALUES(#{hash},#{owner},#{purpose},#{expires})</insert>
+ <select id="findToken" resultType="map">
+ SELECT token_hash AS "hash",owner_id AS "owner" FROM dim_auth_tokens
+ WHERE token_hash=#{hash} AND purpose=#{purpose} AND used_at IS NULL AND expires_at>CURRENT_TIMESTAMP
+ </select>
+ <update id="consumeToken">UPDATE dim_auth_tokens SET used_at=CURRENT_TIMESTAMP WHERE token_hash=#{hash} AND used_at IS NULL AND expires_at>CURRENT_TIMESTAMP</update>
+ <update id="invalidateTokens">UPDATE dim_auth_tokens SET used_at=CURRENT_TIMESTAMP WHERE owner_id=#{owner} AND purpose=#{purpose} AND used_at IS NULL</update>
+ <update id="verify">UPDATE dim_users SET verified_at=CURRENT_TIMESTAMP WHERE id=#{owner} AND status='ACTIVE'</update>
+ <update id="password">UPDATE dim_users SET password_hash=#{hash},session_version=session_version+1 WHERE id=#{owner} AND status='ACTIVE'</update>
+ <update id="revokeSessions">UPDATE dim_users SET session_version=session_version+1 WHERE id=#{owner}</update>
+ <update id="profile">UPDATE dim_users SET display_name=#{name} WHERE id=#{owner}</update>
+ <update id="deactivate">UPDATE dim_users SET status='DELETED',session_version=session_version+1, password_hash='REVOKED' WHERE id=#{owner}</update>
+ <insert id="audit">INSERT INTO dim_audit(id,owner_id,action) VALUES(#{id},#{owner},#{action})</insert>
+ <select id="events" resultType="map">SELECT action AS "action",occurred_at AS "time" FROM dim_audit WHERE owner_id=#{owner} ORDER BY occurred_at DESC LIMIT 50</select>
+</mapper>

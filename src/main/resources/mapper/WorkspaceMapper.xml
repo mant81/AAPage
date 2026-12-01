@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.WorkspaceMapper">
+  <select id="findUser" resultType="map">
+    SELECT id AS "id", email AS "email", display_name AS "name", password_hash AS "passwordHash", verified_at AS "verifiedAt", session_version AS "sessionVersion", status AS "status",
+    CASE WHEN EXISTS(SELECT 1 FROM dim_admin_roles a WHERE a.owner_id=dim_users.id AND a.enabled=TRUE AND a.role_name='OPERATOR') THEN 1 ELSE 0 END AS "operator"
+    FROM dim_users WHERE email = #{email}
+  </select>
+  <insert id="insertUser">
+    INSERT INTO dim_users(id,email,display_name,password_hash) VALUES(#{id},#{email},#{name},#{passwordHash})
+  </insert>
+  <insert id="createWorkspace">
+    INSERT INTO dim_workspaces(owner_id,payload) VALUES(#{owner},#{payload})
+  </insert>
+  <select id="load" resultType="map">
+    SELECT revision AS "revision", payload AS "payload", pages_protocol AS "protocol" FROM dim_workspaces WHERE owner_id = #{owner}
+  </select>
+  <update id="save">
+    UPDATE dim_workspaces SET payload=#{payload}, revision=revision+1, updated_at=CURRENT_TIMESTAMP
+    WHERE owner_id=#{owner} AND revision=#{revision} AND pages_protocol=1
+  </update>
+</mapper>

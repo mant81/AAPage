@@ -1,0 +1,67 @@
+name: DIMPage verification
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mariadb:
+        image: mariadb@sha256:a8992b5e5404d11e03c54a31d0c1bdea3fd116d283aa6d1a627551f29045309b
+        env:
+          MARIADB_ROOT_PASSWORD: dimpage-ci-fixture
+          MARIADB_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DIMPAGE_TEST_MARIADB_URL: jdbc:mariadb://127.0.0.1:3306/
+      DIMPAGE_TEST_MARIADB_USER: root
+      DIMPAGE_TEST_MARIADB_PASSWORD: dimpage-ci-fixture
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:crypto
+      - run: npm run build:editor
+      - run: ./gradlew test bootJar --no-daemon --max-workers=2
+      - run: npm run test:backup:cli
+      - run: npm run test:keys:cli
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser
+      - run: npm run test:browser:pages
+      - run: npm run test:browser:tasks
+      - run: npm run test:browser:calendar
+      - run: npm run test:browser:private
+      - run: npm run test:browser:transfer
+      - run: npm run test:browser:quality
+      - run: npm run test:contrast
+      - run: npm run test:browser:legal
+      - run: npm run test:browser:admin
+      - run: npm run test:browser:enhancements
+      - run: npm run test:browser:collaboration
+      - run: npm run test:browser:mfa
+      - run: npm run test:performance
+      - run: npm run test:performance:concurrent
+      - run: npm run test:performance:reminders
+      - run: npm run test:performance:ui
+      - run: npm run test:browser:engines
+      - run: npm run test:performance:soak
+      - run: npm run test:deployment
+      - run: npm run test:local-runtime
+      - run: node harness/tools/check-docs.mjs AGENTS.md README.md docs

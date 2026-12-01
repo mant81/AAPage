@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.dimpage.AdminMapper">
+ <sql id="roleColumns">owner_id AS "owner",role_name AS "role",enabled AS "enabled",revision AS "revision",secret_cipher AS "secret",last_counter AS "counter",pending_cipher AS "pending",pending_session AS "binding",pending_until AS "expires",failures AS "failures",locked_until AS "locked"</sql>
+ <select id="role" resultType="map">SELECT <include refid="roleColumns"/> FROM dim_admin_roles WHERE owner_id=#{owner}</select>
+ <select id="lockRole" resultType="map">SELECT <include refid="roleColumns"/> FROM dim_admin_roles WHERE owner_id=#{owner} FOR UPDATE</select>
+ <select id="lockUser" resultType="map">SELECT id AS "id",email AS "email",display_name AS "name",password_hash AS "passwordHash",status AS "status",status_revision AS "revision",session_version AS "sessionVersion",verified_at AS "verified" FROM dim_users WHERE id=#{owner} FOR UPDATE</select>
+ <select id="lockTarget" resultType="map">SELECT id AS "id",status AS "status",status_revision AS "revision" FROM dim_users WHERE id=#{owner} FOR UPDATE</select>
+ <update id="pending">UPDATE dim_admin_roles SET pending_cipher=#{cipher},pending_session=#{binding},pending_until=#{expires} WHERE owner_id=#{owner}</update>
+ <update id="activate">UPDATE dim_admin_roles SET secret_cipher=#{cipher},last_counter=#{counter},pending_cipher=NULL,pending_session=NULL,pending_until=NULL,revision=revision+1,failures=0,locked_until=0 WHERE owner_id=#{owner}</update>
+ <update id="counter">UPDATE dim_admin_roles SET last_counter=#{counter},failures=0,locked_until=0 WHERE owner_id=#{owner}</update>
+ <update id="failure">UPDATE dim_admin_roles SET failures=#{failures},locked_until=#{until} WHERE owner_id=#{owner}</update>
+ <delete id="clearRecovery">DELETE FROM dim_admin_recovery WHERE owner_id=#{owner}</delete>
+ <insert id="insertRecovery">INSERT INTO dim_admin_recovery(owner_id,code_hash) VALUES(#{owner},#{hash})</insert>
+ <update id="consumeRecovery">UPDATE dim_admin_recovery SET used_ms=#{now} WHERE owner_id=#{owner} AND code_hash=#{hash} AND used_ms IS NULL</update>
+ <select id="recoveryRemaining" resultType="int">SELECT COUNT(*) FROM dim_admin_recovery WHERE owner_id=#{owner} AND used_ms IS NULL</select>
+ <update id="rotateRecovery">UPDATE dim_admin_roles SET revision=revision+1 WHERE owner_id=#{owner}</update>
+ <select id="users" resultType="map">
+ SELECT id AS "id",email AS "email",display_name AS "name",status AS "status",status_revision AS "revision",verified_at AS "verifiedAt",created_at AS "createdAt",
+ CASE WHEN EXISTS(SELECT 1 FROM dim_admin_roles a WHERE a.owner_id=dim_users.id AND a.role_name='OPERATOR') THEN 1 ELSE 0 END AS "operator"
+ FROM dim_users WHERE id&gt;#{after}
+ <if test="status != ''">AND status=#{status}</if>
+ <if test="query != ''">AND (LOWER(email) LIKE #{query} ESCAPE '!' OR LOWER(display_name) LIKE #{query} ESCAPE '!')</if>
+ ORDER BY id LIMIT 26
+ </select>
+ <update id="changeStatus">UPDATE dim_users SET status=#{status},status_revision=status_revision+1,session_version=session_version+1 WHERE id=#{target} AND status_revision=#{revision} AND status IN ('ACTIVE','SUSPENDED')</update>
+ <select id="metrics" resultType="map">
+ SELECT (SELECT COUNT(*) FROM dim_users) AS "users",(SELECT COUNT(*) FROM dim_users WHERE status='ACTIVE') AS "active",(SELECT COUNT(*) FROM dim_users WHERE status='SUSPENDED') AS "suspended",
+ (SELECT COUNT(*) FROM dim_reminders WHERE state='PENDING') AS "pending",(SELECT COUNT(*) FROM dim_reminders WHERE state='FAILED') AS "failed",(SELECT COUNT(*) FROM dim_reminders WHERE state='DELIVERED') AS "delivered",
+ (SELECT COUNT(*) FROM dim_reminders WHERE state='PENDING' AND due_ms&lt;#{now}) AS "overdue"
+ </select>
+ <select id="footprint" resultType="map">
+ SELECT (SELECT COUNT(*) FROM dim_push_subscriptions) AS "pushSubscriptions",
+ (SELECT COUNT(*) FROM dim_push_jobs WHERE state IN ('PENDING','SENDING')) AS "pushPending",
+ (SELECT COUNT(*) FROM dim_push_jobs WHERE state='FAILED') AS "pushFailed",
+ (SELECT COUNT(*) FROM dim_pages WHERE deleted_group IS NULL) AS "pages",
+ (SELECT COUNT(*) FROM dim_pages WHERE deleted_group IS NOT NULL) AS "trashedPages",
+ (SELECT COUNT(*) FROM dim_templates) AS "templates",
+ (SELECT COUNT(*) FROM dim_attachments) AS "attachments",
+ (SELECT COALESCE(SUM(byte_size),0) FROM dim_attachments) AS "attachmentBytes",
+ (SELECT COUNT(*) FROM dim_page_shares WHERE state='ACCEPTED') AS "acceptedShares",
+ (SELECT COUNT(*) FROM dim_member_mfa WHERE enabled=TRUE) AS "mfaMembers",
+ (SELECT COUNT(*) FROM dim_users WHERE status='DELETION_PENDING') AS "pendingDeletion"
+ </select>
+ <select id="dayStats" resultType="map">
+ SELECT (SELECT COUNT(*) FROM dim_users WHERE created_at&gt;=#{start} AND created_at&lt;#{end}) AS "registrations",
+ (SELECT COUNT(*) FROM dim_page_revisions WHERE created_at&gt;=#{start} AND created_at&lt;#{end}) AS "pageVersions",
+ (SELECT COUNT(*) FROM dim_audit WHERE action='MEMBER_MFA_REJECTED' AND occurred_at&gt;=#{start} AND occurred_at&lt;#{end}) AS "mfaRejected"
+ </select>
+ <insert id="audit">INSERT INTO dim_admin_audit(id,actor_id,target_id,action,outcome,reason_code,occurred_ms) VALUES(#{id},#{actor},#{target},#{action},#{outcome},#{reason},#{time})</insert>
+ <select id="audits" resultType="map">SELECT id AS "id",actor_id AS "actor",target_id AS "target",action AS "action",outcome AS "outcome",reason_code AS "reason",occurred_ms AS "time" FROM dim_admin_audit
+ WHERE (occurred_ms&lt;#{before} OR (occurred_ms=#{before} AND id&lt;#{id}))
+ <if test="action != ''">AND action=#{action}</if>
+ ORDER BY occurred_ms DESC,id DESC LIMIT 26</select>
+</mapper>
