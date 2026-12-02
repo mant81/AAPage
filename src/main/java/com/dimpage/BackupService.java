@@ -30,7 +30,7 @@ public class BackupService {
     }
     private boolean owned(String table,List<BackupCodec.Column> columns,List<Object> values,String member){
         if(member==null)return true;
-        if(Set.of("dim_page_shares","dim_admin_audit").contains(table))return false;
+        if(Set.of("dim_page_shares","dim_admin_audit","dim_customer_portals","dim_portal_members","dim_portal_qas","dim_portal_email_invites").contains(table))return false;
         return member.equals(BackupCodec.value(columns,values,table.equals("dim_users")?"id":"owner_id"));
     }
     public RestoreReceipt restoreMember(BackupStore store,String archive,BackupStore ledgerStore,String ledger,String member)throws Exception {
@@ -58,6 +58,7 @@ public class BackupService {
                     else {var previous=existing.getFirst();if(((Number)previous.get("requested_ms")).longValue()!=requested||((Number)previous.get("due_ms")).longValue()!=due)throw BackupStore.failure("삭제 원장 기록이 충돌합니다.");if(purged!=null)db.update("UPDATE dim_deletion_ledger SET purged_ms=? WHERE owner_id=?",purged,owner);}
                 }));
                 // A restored database must never resurrect password/reset/session or export capabilities.
+                db.update("DELETE FROM dim_portal_members");db.update("DELETE FROM dim_portal_email_invites");
                 db.update("DELETE FROM dim_push_jobs");db.update("DELETE FROM dim_push_subscriptions");db.update("DELETE FROM dim_auth_tokens");db.update("DELETE FROM dim_auth_devices");db.update("DELETE FROM dim_data_transfers");
                 db.update("UPDATE dim_users SET session_version=session_version+1,password_hash=CASE WHEN status='ACTIVE' THEN 'RECOVERY_RESET_REQUIRED' ELSE 'REVOKED' END");
                 db.update("UPDATE dim_admin_roles SET enabled=FALSE,revision=revision+1,pending_cipher=NULL,pending_session=NULL,pending_until=NULL");

@@ -254,9 +254,11 @@ try {
     }),
     publicPage = await anonymous.newPage();
   await publicPage.goto(base);
-  await audit("public-dashboard", publicPage);
+  await publicPage.locator("#modal[open]").waitFor();
+  assert.equal(await publicPage.locator(".profile, .sidebar").count(), 0);
+  await audit("public-login", publicPage);
   await publicPage.screenshot({
-    path: path.join(root, "build", "quality-dashboard.png"),
+    path: path.join(root, "build", "quality-login.png"),
     fullPage: true,
   });
   for (const route of ["login", "register", "forgot-password"]) {

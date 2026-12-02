@@ -59,3 +59,7 @@ node harness/tools/check-docs.mjs AGENTS.md README.md docs
 법적 고지/공개 라이선스는 `npm run test:browser:legal`로 검사한다. `npm run test:browser:quality` 뒤 `npm run test:contrast`는 계산 가능한 대비와 수동 검토 대상을 나눈다.
 Firefox/WebKit은 `npm run test:browser:engines`로 검사하며 먼저 해당 Playwright 바이너리가 설치되어야 한다. 미설치/네트워크 차단은 통과가 아니다.
 최신 후보/증거와 남은 외부 게이트는 [Phase 3 통합 검증](docs/10_test/phase-three-completion-verification.md)을 따른다.
+
+로그인 진입/세션 격리는 `npm run test:browser:entry`, 프로젝트별 고객 QA는 `npm run test:browser:customer-portals`로 검사한다. 현재 변경 후보는 [고객 QA 검증](docs/10_test/customer-portal-verification.md)이 소유한다.
+
+다중 담당자/가입 대기 초대·요청자 통계는 `npm run test:browser:customer-accounts`로 검증한다. 최신 후보는 [계정·통계 검증](docs/10_test/customer-qa-accounts-verification.md)에 연결한다.

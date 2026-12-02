@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Typed, bounded data only. Archive text can never become SQL identifiers or statements. */
 final class BackupCodec {
-    static final List<String> TABLES=List.of("dim_users","dim_workspaces","dim_auth_tokens","dim_audit","dim_auth_devices","dim_spaces","dim_pages","dim_page_revisions","dim_page_tags","dim_page_visits","dim_reminders","dim_notifications","dim_data_transfers","dim_admin_roles","dim_admin_recovery","dim_admin_audit","dim_deletion_ledger","dim_templates","dim_page_shares","dim_attachments","dim_member_mfa","dim_member_recovery","dim_push_subscriptions","dim_push_jobs");
+    static final List<String> TABLES=List.of("dim_users","dim_workspaces","dim_auth_tokens","dim_audit","dim_auth_devices","dim_spaces","dim_pages","dim_page_revisions","dim_page_tags","dim_page_visits","dim_reminders","dim_notifications","dim_data_transfers","dim_admin_roles","dim_admin_recovery","dim_admin_audit","dim_deletion_ledger","dim_templates","dim_page_shares","dim_attachments","dim_member_mfa","dim_member_recovery","dim_push_subscriptions","dim_push_jobs","dim_customer_portals","dim_portal_members","dim_portal_qas","dim_portal_email_invites");
     static final List<String> LEDGER=List.of("dim_deletion_ledger");
     private static final int END=0x44494d50,MAX_FIELD=16*1024*1024;
     private static final byte TEXT=1,NUMBER=2,BOOLEAN=3,TIME=4;

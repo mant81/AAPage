@@ -29,6 +29,8 @@ public class RetentionService {
             db.update("DELETE FROM dim_push_jobs WHERE owner_id=?",owner);
             db.update("DELETE FROM dim_push_subscriptions WHERE owner_id=?",owner);
             db.update("DELETE FROM dim_page_shares WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_members WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_email_invites WHERE owner_id=? OR email IN(SELECT email FROM dim_users WHERE id=?)",owner,owner);
             db.update("DELETE FROM dim_auth_tokens WHERE owner_id=?",owner);
             db.update("UPDATE dim_reminders SET state='CANCELLED' WHERE owner_id=? AND state IN ('PENDING','FAILED')",owner);
             db.update("DELETE FROM dim_data_transfers WHERE owner_id=?",owner);
@@ -39,6 +41,7 @@ public class RetentionService {
         var owners=db.queryForList("SELECT owner_id FROM dim_deletion_ledger WHERE purged_ms IS NULL AND due_ms<=? ORDER BY due_ms LIMIT 100",String.class,clock.millis());
         int purged=0;
         for(String owner:owners)if(Boolean.TRUE.equals(tx.execute(s->purge(owner,false))))purged++;
+        tx.executeWithoutResult(s->db.update("DELETE FROM dim_portal_email_invites WHERE expires_ms<=?",clock.millis()));
         tx.executeWithoutResult(s->db.update("DELETE FROM dim_deletion_ledger WHERE purged_ms IS NOT NULL AND purged_ms<=?",clock.millis()-35*DAY));
         return purged;
     }
@@ -57,6 +60,8 @@ public class RetentionService {
                     db.update("DELETE FROM dim_push_jobs WHERE owner_id=?",owner);
             db.update("DELETE FROM dim_push_subscriptions WHERE owner_id=?",owner);
             db.update("DELETE FROM dim_page_shares WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_members WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_email_invites WHERE owner_id=? OR email IN(SELECT email FROM dim_users WHERE id=?)",owner,owner);
             db.update("DELETE FROM dim_auth_tokens WHERE owner_id=?",owner);
                     db.update("DELETE FROM dim_data_transfers WHERE owner_id=?",owner);
                     db.update("UPDATE dim_reminders SET state='CANCELLED' WHERE owner_id=? AND state IN ('PENDING','FAILED')",owner);
@@ -74,6 +79,10 @@ public class RetentionService {
         if(!user.isEmpty()&&!restore&&!"DELETION_PENDING".equals(user.getFirst().get("status")))return false;
         if(db.queryForObject("SELECT COUNT(*) FROM dim_admin_roles WHERE owner_id=?",Integer.class,owner)>0)throw new IllegalStateException("운영자 역할의 별도 삭제 검토가 필요합니다.");
         db.update("DELETE FROM dim_page_shares WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_members WHERE owner_id=? OR member_id=?",owner,owner);
+            db.update("DELETE FROM dim_portal_email_invites WHERE owner_id=? OR email IN(SELECT email FROM dim_users WHERE id=?)",owner,owner);
+        db.update("DELETE FROM dim_portal_qas WHERE owner_id=? OR reporter_id=?",owner,owner);
+        db.update("DELETE FROM dim_customer_portals WHERE owner_id=?",owner);
         for(String table:List.of("dim_push_jobs","dim_push_subscriptions","dim_member_recovery","dim_member_mfa","dim_attachments","dim_templates","dim_notifications","dim_reminders","dim_data_transfers","dim_page_visits","dim_page_tags","dim_page_revisions"))db.update("DELETE FROM "+table+" WHERE owner_id=?",owner);
         db.update("UPDATE dim_pages SET parent_id=NULL WHERE owner_id=?",owner);
         for(String table:List.of("dim_pages","dim_spaces","dim_workspaces","dim_auth_devices","dim_auth_tokens","dim_audit"))db.update("DELETE FROM "+table+" WHERE owner_id=?",owner);

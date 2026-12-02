@@ -51,6 +51,20 @@ class DatabaseMigrationTest {
         DataSource source=h2();var initial=Flyway.configure().dataSource(source).target("1").load();initial.migrate();var current=migration(source);assertThrows(RuntimeException.class,()->DatabaseMigration.validateOnly(current));assertEquals("1",current.info().current().getVersion().toString());assertThrows(org.springframework.dao.DataAccessException.class,()->new JdbcTemplate(source).queryForObject("SELECT COUNT(*) FROM dim_auth_devices",Integer.class));
     }
 
+    @Test void upgradesV12WithoutChangingPrivateWorkspace(){checkPortalUpgrade(h2());}
+    @Test @EnabledIfEnvironmentVariable(named="DIMPAGE_TEST_MARIADB_URL",matches=".+")
+    void mariaDbV12PortalUpgradePreservesPrivateWorkspace(){withMaria(this::checkPortalUpgrade);}
+    private void checkPortalUpgrade(DataSource source){
+        Flyway.configure().dataSource(source).target("12").load().migrate();var db=new JdbcTemplate(source);
+        db.update("INSERT INTO dim_users(id,email,display_name,password_hash) VALUES('portal-legacy','portal-legacy@example.test','기존 회원','unchanged-hash')");
+        String payload="{\"projects\":[{\"id\":\"private-A\",\"name\":\"비공개 프로젝트\"}],\"qas\":[{\"title\":\"자동 공개 금지\"}]}";
+        db.update("INSERT INTO dim_workspaces(owner_id,revision,payload) VALUES('portal-legacy',41,?)",payload);
+        var current=migration(source);DatabaseMigration.migrate(current);assertEquals("14",current.info().current().getVersion().toString());
+        assertEquals(payload,db.queryForObject("SELECT payload FROM dim_workspaces WHERE owner_id='portal-legacy'",String.class));assertEquals(41,db.queryForObject("SELECT revision FROM dim_workspaces WHERE owner_id='portal-legacy'",Integer.class));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM dim_customer_portals",Integer.class));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM dim_portal_qas",Integer.class));
+        assertTrue(current.validateWithResult().validationSuccessful);
+    }
+
     private void checkFresh(DataSource source) {
         Flyway flyway = migration(source);
         DatabaseMigration.migrate(flyway);
@@ -58,7 +72,7 @@ class DatabaseMigrationTest {
         var jdbc = new JdbcTemplate(source);
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM dim_users", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM dim_auth_devices", Integer.class));
-        assertEquals("12", flyway.info().current().getVersion().toString());
+        assertEquals("14", flyway.info().current().getVersion().toString());
         assertTrue(flyway.validateWithResult().validationSuccessful);
     }
 

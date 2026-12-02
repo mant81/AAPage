@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "dimpage-public-v3";
+const CACHE = "dimpage-public-v5";
 const PUBLIC = [
   "/offline.html",
   "/app.css",

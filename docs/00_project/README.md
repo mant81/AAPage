@@ -45,3 +45,5 @@
 - [Phase 3 백업·복구 실행](phase-three-backup-plan.md): 현재 로컬 백업 구현 범위·검증·운영 경계.
 
 - [Phase 3 통합 후보 검증](../10_test/phase-three-completion-verification.md): 최신 후보·로컬 완료 범위·외부 게이트.
+
+- [프로젝트 고객 QA 실행](customer-portal-plan.md): 로그인 진입 보완·고객별 프로젝트 URL/권한·V13·완료 기준.

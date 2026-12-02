@@ -304,3 +304,18 @@ CSRF는 기존 계약을 따른다. 고정 일반 payload·재시도·외부 검
 GET /health/live는 최소 UP, GET /health/ready는 DB SELECT 1 성공 시 200 UP·실패 시 503 DOWN만 반환한다.
 익명 점검을 허용하며 DB 주소/버전/오류/회원 값은 노출하지 않는다. 관리자 overview의 backup/requests는 기존 역할/MFA 경계를 따른다.
 가입의 버전별 개별 동의 필드는 [가입 계약](../01_feature/registration-consent.md)을 따른다.
+
+## 프로젝트별 고객 QA
+
+[고객 QA 계약](../01_feature/customer-qa-portals.md)의 모든 API는 로그인과 변경 CSRF를 요구한다.
+/api/customer-portals GET은 본인 소유/초대 목록, POST(projectId)는 본인 프로젝트의 포털을 만든다.
+/{portal} GET은 소유자 또는 수락 고객만, /accept POST는 유효한 본인 초대만 처리한다.
+/{portal}/members GET/POST(email), /members/{member} DELETE는 소유자만 사용한다.
+/{portal}/qas GET은 search/status/before 커서로 최대 50개와 next·프로젝트 상태별 counts를 반환한다. POST(title/details/kind)는 세션 작성자로 접수한다.
+/{portal}/qas/{qa} GET은 해당 프로젝트 QA만, PATCH(status/revision)는 소유자만 변경하며 오래된 revision은 409다.
+다른 프로젝트/멤버십/접수 ID는 404, 잘못된 입력/추가 권한 필드는 400이다. 비공개 본문·이메일/작성자 ID는 고객 응답에 포함하지 않는다.
+kind는 BUG/IMPROVEMENT/OTHER, status는 RECEIVED/IN_PROGRESS/NEEDS_CONFIRMATION/COMPLETED다.
+
+고객 담당자 확장: /api/customer-portals/{portal}/members/bulk POST {emails:[...]}는 소유자만 최대 50개 주소를 정규화·일괄 초대하고 invited/duplicates/items를 반환한다. 기존 회원과 가입 대기 초대를 함께 처리하며 오류는 전체 롤백한다.
+/{portal}/stats GET(from/to)은 소유자 전용이며 Asia/Seoul 날짜 범위의 total/byStatus/byKind/requesters/days를 반환한다. 고객/타 프로젝트 회원은 404다.
+QA 목록/상세의 requester {id,name,email}는 소유자 응답에만 포함한다. 고객에게는 mine 여부만 제공한다. 목록 requester 필터도 소유자만 사용한다.

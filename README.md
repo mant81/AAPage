@@ -24,3 +24,7 @@
 
 적용한 하네스의 정책·어댑터는 harness에 원본 사본으로 보관하고 프로젝트 규칙은 루트 AGENTS.md에서 연결합니다.
 사용법과 라이선스는 [하네스 안내](harness/README.ko.md)와 [하네스 라이선스](harness/LICENSE)를 참고합니다.
+
+프로젝트별 고객 QA는 로그인 후 **고객 QA 포털**에서 프로젝트를 선택해 개설하고 여러 담당자의 개인 이메일을 일괄 초대한다. 미가입자는 본인 가입·이메일 인증 후 수락하며, 소유자는 QA 요청자 확인과 요청자별·기간별 통계를 조회한다. 고객이 수락하면 전용 /portal/{id}에서 해당 프로젝트의 QA만 접수·조회한다. [기능 계약](docs/01_feature/customer-qa-portals.md)과 [검증 결과](docs/10_test/customer-portal-verification.md)를 참고한다.
+
+다중 담당자 계정 활성화/요청자 통계의 [현재 검증 결과](docs/10_test/customer-qa-accounts-verification.md)를 참고한다.

@@ -78,6 +78,7 @@ PRD Phase 4에 대응한다. 담당 역할안은 범위별 담당 역할 결정�
 
 | 작업 패키지 | 남은 산출물 | 완료 여부 | 선행 조건 | 완료 기준 |
 |---|---|---|---|---|
+| 프로젝트별 고객 QA·로그인 진입·담당자/통계 보완 | [초대 고객 계약](../01_feature/customer-qa-portals.md)·[프로젝트 검증](../10_test/customer-portal-verification.md)·[담당자/통계 검증](../10_test/customer-qa-accounts-verification.md) | 완료 | 인증된 활성 회원·프로젝트 소유자 | 전용 URL·수락/철회·A/B API 격리·접수/조회·상태 CAS·삭제/복구·지정 브라우저 검사 |
 | <a id="push"></a>브라우저 푸시<br>FR-NOTI-03~04 | 구독/철회·암호화 캡슐·lease/재시도·서명·고정 안내의 로컬 구현은 [검증](../10_test/web-enhancement-verification.md)에 연결한다. 실제 키/브라우저 구독·외부 발송/표시는 남아 있다. | 미완료 | 실제 VAPID/저장 키·허용 브라우저/네트워크 | 전달 실패/만료에도 앱 내 알림 유지와 실제 수신 확인 |
 | <a id="p1"></a>PWA·템플릿·회원 MFA·운영 통계 | [웹 개선 결과](phase-four-status.md)와 [검증](../10_test/web-enhancement-verification.md)에 연결한다. 실제 MFA 키 공급은 별도 운영 과제다. | 완료 | 지정 로컬/fixture 검증 | 설치/비공개 캐시·템플릿 사본·제한 로그인·집계 확인 |
 | 반복 일정·가져오기 추가 고도화 | P0 기본 기능 이후 추가 개선 요구사항·수용 기준을 구체화한다. | 미완료 | 개선 범위 확정 | 확정한 개선 계약별 검증 |

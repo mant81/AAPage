@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build:editor": "esbuild frontend/editor.js --bundle --minify --outfile=src/main/resources/static/editor.js && node scripts/frontend-notices.mjs",
-    "check": "node --check src/main/resources/static/app.js && node --check src/main/resources/static/calendar.js && node --check src/main/resources/static/private-workspace.js && node --check src/main/resources/static/data-transfer.js && node --check src/main/resources/static/admin.js && node --check src/main/resources/static/enhancements.js && node --check src/main/resources/static/service-worker.js && node --check src/main/resources/static/collaboration.js && node --check src/main/resources/static/attachments.js && node --check src/main/resources/static/member-mfa.js && node --check src/main/resources/static/push.js",
+    "check": "node --check src/main/resources/static/app.js && node --check src/main/resources/static/calendar.js && node --check src/main/resources/static/private-workspace.js && node --check src/main/resources/static/data-transfer.js && node --check src/main/resources/static/admin.js && node --check src/main/resources/static/enhancements.js && node --check src/main/resources/static/service-worker.js && node --check src/main/resources/static/collaboration.js && node --check src/main/resources/static/attachments.js && node --check src/main/resources/static/member-mfa.js && node --check src/main/resources/static/push.js && node --check src/main/resources/static/customer-portal.js",
     "test:crypto": "node --test tests/vault-crypto.test.mjs tests/backup-crypto.test.mjs tests/attachment-crypto.test.mjs tests/push-worker.test.mjs",
     "test:browser": "node tests/phase-zero.browser.mjs",
     "test:browser:pages": "node tests/phase-one.browser.mjs",
@@ -28,7 +28,10 @@
     "test:local-runtime": "node tests/local-runtime.browser.mjs",
     "test:keys:cli": "node tests/mfa-key-maintenance.cli.mjs",
     "test:contrast": "node tests/contrast-review.mjs",
-    "test:browser:legal": "node tests/legal-pages.browser.mjs"
+    "test:browser:legal": "node tests/legal-pages.browser.mjs",
+    "test:browser:entry": "node tests/auth-entry.browser.mjs",
+    "test:browser:customer-portals": "node tests/customer-portals.browser.mjs",
+    "test:browser:customer-accounts": "node tests/customer-portal-accounts.browser.mjs"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.0",

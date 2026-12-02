@@ -1,7 +1,7 @@
 # 테스트·품질 게이트
 
 [전체 문서 개요](../README.md)로 돌아간다.
-최신 통합 후보는 [Phase 3 통합 검증](phase-three-completion-verification.md)이 소유한다. 아래 이전 검증 문서의 후보 식별/실행 결과는 해당 범위의 보존 근거이며 최신 전체 후보로 합산하지 않는다.
+최신 변경 후보는 [고객 담당자 계정·요청자 통계](customer-qa-accounts-verification.md)가 소유한다. 이전 로그인/프로젝트 격리 근거는 [고객 QA 검증](customer-portal-verification.md)에 보존한다. 이전 통합 부하/운영 근거는 [Phase 3 통합 검증](phase-three-completion-verification.md)에 보존한다. 아래 이전 검증 문서의 후보 식별/실행 결과는 해당 범위의 보존 근거이며 최신 전체 후보로 합산하지 않는다.
 
 - [대규모 앱 내 알림 검증](reminder-load-verification.md)은 현재 후보와 제한된 배치 설정·1만 회원 활성 비율별 계획/전달·변경 영향 검증을 소유한다.
 - [동시 부하·대량 페이지 검증](phase-three-load-verification.md)은 현재 후보와 동시 5/20 클라이언트·CAS·1천/1만 검색 페이지·실제 초안 복구의 지정 근거를 소유한다.
@@ -33,3 +33,7 @@ LIVE_ENV_VERIFIED는 실제 연계·운영 유사 환경 확인을 뜻한다.
 다음 코드 변경에서 영향받은 결과는 현재성 확인 후 재사용하거나 다시 실행한다.
 
 - [Phase 3 통합 후보 검증](phase-three-completion-verification.md): 최신 후보·로컬 완료 범위·외부 게이트.
+
+- [로그인 진입·프로젝트별 고객 QA 검증](customer-portal-verification.md): 현재 변경의 후보·인증/프로젝트 격리·삭제/복구·브라우저 근거.
+
+- [고객 담당자 계정·요청자 통계](customer-qa-accounts-verification.md): 일괄 초대·미가입자 활성화·소유자 전용 요청자/기간 집계·검증.

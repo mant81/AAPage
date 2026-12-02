@@ -43,6 +43,9 @@ jobs:
       - run: npm run test:backup:cli
       - run: npm run test:keys:cli
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser:customer-accounts
+      - run: npm run test:browser:customer-portals
+      - run: npm run test:browser:entry
       - run: npm run test:browser
       - run: npm run test:browser:pages
       - run: npm run test:browser:tasks

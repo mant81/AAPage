@@ -114,3 +114,9 @@ DB 스키마는 현재 migration으로 먼저 만들며 같은 스키마 버전�
 BackupMaintenance는 웹/스케줄을 끈 별도 main이다. 원본의 migration은 validate-only이고 복원은 새 격리 H2 대상만 허용한다.
 일반 앱의 SecurityFilterChain은 servlet 환경에서만 만들며 기존 Clock 제공과 스케줄 활성화를 분리한다.
 정상 앱의 HTTP·예약 작업 기본값은 유지한다. 관리 화면에 백업 원문 다운로드/DB 덮어쓰기 API를 추가하지 않는다.
+
+## 고객 프로젝트 경계
+
+CustomerPortalController/Service는 기존 개인 JSON 메타데이터 QA와 분리된 포털 도메인이다. /portal/{id}는 인증 안내용 HTML, /api/customer-portals는 서버 권한 경계다.
+CustomerPortalService가 활성 소유자/고객·본인 초대 수락 상태와 각 QA의 portal/owner를 검사한다. URL/브라우저 필터를 권한 근거로 사용하지 않는다.
+고객 UI는 customer-portal.js가 담당하며 개인 워크스페이스 메뉴·본문을 고객 포털 화면에 렌더링하지 않는다.

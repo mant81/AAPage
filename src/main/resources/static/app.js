@@ -118,7 +118,7 @@ let me = null,
   vaultItems = [],
   calendarDate = new Date(),
   sticky = null;
-function initialData(sample = true) {
+function initialData(sample = false) {
   return {
     schemaVersion: 1,
     projects: sample ? sampleProjects() : [],
@@ -328,6 +328,7 @@ const metadata = (state = data) =>
     ),
   );
 function rememberServer() {
+  window.DIMCustomerPortalReset?.();
   window.DIMCalendarReset?.();
   pageBases = new Map(
     data.pages.map((p) => [
@@ -603,6 +604,7 @@ async function savePendingChanges() {
         const state = result.taskState;
         delete result.taskState;
         data.tasks = state.tasks;
+        window.DIMCustomerPortalReset?.();
         window.DIMCalendarReset?.();
         if (view === "pages" && selected === page.id) {
           if ($("#checklist-links"))
@@ -937,6 +939,24 @@ function uiBadge(text, tone) {
   );
 }
 function shell() {
+  if (!me) {
+    editor?.destroy();
+    editor = null;
+    $("#app").innerHTML = `<main id="auth-entry" class="auth-entry">
+      <section class="auth-entry-card" aria-labelledby="auth-entry-title">
+        <a class="auth-entry-brand" href="/" aria-label="DIMPage 홈"><span class="brand-mark" aria-hidden="true"></span>DIMPage</a>
+        <h1 id="auth-entry-title">나만의 워크스페이스</h1>
+        <p>페이지와 업무를 시작하려면 로그인해 주세요.</p>
+        <div class="auth-entry-actions">${button("로그인", "login", "primary")}${button("회원가입", "register", "subtle")}</div>
+        <p class="auth-entry-links"><a href="/terms.html">이용약관</a> · <a href="/privacy.html">개인정보 안내</a></p>
+      </section>
+    </main>`;
+    return;
+  }
+  if (/^\/portal\/[^/]+\/?$/.test(location.pathname)) {
+    window.DIMCustomerPortalRender?.();
+    return;
+  }
   const internal = [
     ["home", "대시보드", "home"],
     ["projects", "프로젝트", "folder"],
@@ -981,7 +1001,8 @@ function shell() {
       <div class="nav-label">내부 관리</div><nav>${nav(internal)}</nav>
       <div class="nav-label portal-nav-label">고객 포털 관리</div><nav>${nav(portal)}</nav>
       ${me?.operator ? '<div class="nav-label">서비스 운영</div><nav>' + nav([["admin", "운영 관리", "settings"]]) + "</nav>" : ""}
-      <div class="sidebar-bottom"><button class="profile" data-action="auth"><span class="avatar">${escapeHtml(me?.name?.slice(0, 1) || "김")}</span><span><strong>${escapeHtml(me?.name || "김지훈")}</strong><small>${me ? "개인 워크스페이스" : "개발팀"}</small></span><span class="collapse-symbol">≪</span></button></div>
+      <nav><button class="nav-item" data-action="customer-portals">${icon("chat")}<span>고객 QA 포털</span></button></nav>
+      <div class="sidebar-bottom"><button class="profile" data-action="auth"><span class="avatar">${escapeHtml(me.name?.slice(0, 1) || "사용자")}</span><span><strong>${escapeHtml(me.name || "사용자")}</strong><small>${me ? "개인 워크스페이스" : "개발팀"}</small></span><span class="collapse-symbol">≪</span></button></div>
     </aside>
     <div class="main-shell ${view === "home" ? "reference-home-shell" : ""}">
       <header class="topbar"><div class="topbar-title">${button("", "menu", "icon-button mobile-menu", "menu")}<strong>${labels[view] || "고객 포털"}</strong></div>
@@ -1977,6 +1998,10 @@ function modal(title, body, onSubmit, submit = "저장") {
       "data-event",
       "data-view",
       "data-options-for",
+      "data-portal-submit",
+      "data-portal-qa",
+      "data-portal-manage",
+      "data-portal-stats",
     ].find((key) => element?.hasAttribute(key));
     modalOpener = {
       element,
@@ -2075,10 +2100,23 @@ $("#modal").addEventListener("close", () => {
     : modalOpener?.selector
       ? document.querySelector(modalOpener.selector)
       : null;
-  if (target && !target.closest("[inert]") && target.getClientRects().length)
+  if (
+    target &&
+    target !== document.body &&
+    !target.closest("[inert]") &&
+    target.getClientRects().length
+  )
     target.focus({ preventScroll: true });
   else
-    $(view === "pages" ? "#page-title" : "#content")?.focus({
+    $(
+      !me
+        ? '#auth-entry [data-action="login"]'
+        : /^\/portal\//.test(location.pathname)
+          ? "#customer-portal"
+          : view === "pages"
+            ? "#page-title"
+            : "#content",
+    )?.focus({
       preventScroll: true,
     });
 });
@@ -2414,6 +2452,7 @@ function authModal(register = false) {
 }
 function endLocalSession() {
   treeWindows.clear();
+  window.DIMCustomerPortalReset?.();
   window.DIMCalendarReset?.();
   window.DIMPrivateReset?.();
   window.DIMTransferReset?.();
@@ -3166,7 +3205,15 @@ const actions = {
     data.stickyView = { ...data.stickyView, page: null };
     changed();
     window.DIMStickyDestroy?.();
-    $(view === "pages" ? "#page-title" : "#content")?.focus({
+    $(
+      !me
+        ? '#auth-entry [data-action="login"]'
+        : /^\/portal\//.test(location.pathname)
+          ? "#customer-portal"
+          : view === "pages"
+            ? "#page-title"
+            : "#content",
+    )?.focus({
       preventScroll: true,
     });
   },
@@ -3186,7 +3233,15 @@ actions["retry-save"] = async () => {
   clearTimeout(saveTimer);
   await save();
   if (!saveFailure && !dirty)
-    $(view === "pages" ? "#page-title" : "#content")?.focus({
+    $(
+      !me
+        ? '#auth-entry [data-action="login"]'
+        : /^\/portal\//.test(location.pathname)
+          ? "#customer-portal"
+          : view === "pages"
+            ? "#page-title"
+            : "#content",
+    )?.focus({
       preventScroll: true,
     });
 };
@@ -3873,6 +3928,7 @@ document.addEventListener("keydown", (event) => {
   }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
+    if (!me || /^\/portal\//.test(location.pathname)) return;
     if (!$("#modal").open || $("#search-query")) searchModal();
   }
 });
@@ -3951,7 +4007,8 @@ async function boot() {
     reset = url.searchParams.get("reset");
   if (!me && !verify && !reset) {
     if (url.pathname === "/register") authModal(true);
-    if (url.pathname === "/login") authModal(false);
+    if (url.pathname !== "/register" && url.pathname !== "/forgot-password")
+      authModal(false);
     if (url.pathname === "/forgot-password") requestAuthLink(true);
   }
   if (verify || reset) {

@@ -45,7 +45,7 @@ public class SecurityConfig {
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'")))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/health/live", "/health/ready", "/terms.html", "/privacy.html", "/third-party-notices.txt").permitAll()
-                .requestMatchers("/", "/login", "/register", "/forgot-password", "/app.css", "/reference.css", "/app.js", "/editor.js", "/calendar.js", "/private-workspace.js", "/data-transfer.js", "/admin.js", "/enhancements.js", "/collaboration.js", "/attachments.js", "/member-mfa.js", "/push.js", "/service-worker.js", "/manifest.webmanifest", "/offline.html", "/icons/dimpage.svg", "/api/csrf", "/api/register", "/api/auth/config", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot-password", "/api/auth/reset-password", "/error").permitAll()
+                .requestMatchers("/portal/*", "/customer-portal.js", "/", "/login", "/register", "/forgot-password", "/app.css", "/reference.css", "/app.js", "/editor.js", "/calendar.js", "/private-workspace.js", "/data-transfer.js", "/admin.js", "/enhancements.js", "/collaboration.js", "/attachments.js", "/member-mfa.js", "/push.js", "/service-worker.js", "/manifest.webmanifest", "/offline.html", "/icons/dimpage.svg", "/api/csrf", "/api/register", "/api/auth/config", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot-password", "/api/auth/reset-password", "/error").permitAll()
                 .requestMatchers("/api/admin/**", "/admin").hasRole("OPERATOR")
                 .anyRequest().authenticated())
             .formLogin(form -> form.loginProcessingUrl("/api/login")

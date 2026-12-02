@@ -25,7 +25,7 @@ public class WorkspaceController {
         this.mapper = mapper;
     }
 
-    @GetMapping({"/", "/login", "/register", "/forgot-password", "/admin"})
+    @GetMapping({"/", "/login", "/register", "/forgot-password", "/admin", "/portal/{portal}"})
     public String index() { return "index"; }
 
     @GetMapping("/api/csrf")

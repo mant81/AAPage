@@ -50,7 +50,7 @@ class BackupServiceTest {
         clock.advance(301);var empty=target();assertThrows(BackupStore.Failure.class,()->empty.service.restore(store,backup.id(),journal,ledger.id()));assertEquals(0,empty.db.queryForObject("SELECT COUNT(*) FROM dim_users",Integer.class));assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM dim_users",Integer.class));
     }
     @Test void malformedAuthenticatedPayloadRollsBackAlreadyImportedRows()throws Exception {
-        var account=account();pages.create(account.ownerId(),Map.of("space","s","title","롤백 검증"));var malformed=store.write("12","FULL",out->{try(var connection=dataSource.getConnection()){BackupCodec.write(connection,BackupCodec.TABLES,out);out.writeByte(99);}});var ledger=service.backup(journal,true);var target=target();assertThrows(BackupStore.Failure.class,()->target.service.restore(store,malformed.id(),journal,ledger.id()));for(String table:BackupCodec.TABLES)assertEquals(0,target.db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class),table);assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM dim_pages",Integer.class));
+        var account=account();pages.create(account.ownerId(),Map.of("space","s","title","롤백 검증"));var malformed=store.write("14","FULL",out->{try(var connection=dataSource.getConnection()){BackupCodec.write(connection,BackupCodec.TABLES,out);out.writeByte(99);}});var ledger=service.backup(journal,true);var target=target();assertThrows(BackupStore.Failure.class,()->target.service.restore(store,malformed.id(),journal,ledger.id()));for(String table:BackupCodec.TABLES)assertEquals(0,target.db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class),table);assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM dim_pages",Integer.class));
     }
     @Test void refusesUncoveredApplicationTableInsteadOfSilentlyOmittingIt()throws Exception {
         db.execute("CREATE TABLE dim_future_fixture(id INTEGER)");try{assertThrows(BackupStore.Failure.class,()->service.backup(store,false));}finally{db.execute("DROP TABLE dim_future_fixture");}try(var files=Files.list(directory.resolve("store"))){assertEquals(0,files.filter(p->p.toString().endsWith(".dimbak")).count());}
@@ -85,4 +85,20 @@ class BackupServiceTest {
     @Test void preservesLegacyMemberIdentifiersInDeletionLedger()throws Exception {
         String owner="legacy-member",email="legacy-backup@example.test";users.insertUser(Map.of("id",owner,"email",email,"name","기존 회원","passwordHash",encoder.encode(password)));users.createWorkspace(owner,"{\"spaces\":[],\"pages\":[],\"tasks\":[],\"events\":[],\"trash\":[]}");auth.verify(owner);var snapshot=service.backup(store,false);clock.advance(1);retention.request(new AccountPrincipal(users.findUser(email)),Map.of("password",password,"confirmation","탈퇴"));var latest=service.backup(journal,true);var target=target();target.service.restore(store,snapshot.id(),journal,latest.id());assertEquals("DELETION_PENDING",target.db.queryForObject("SELECT status FROM dim_users WHERE id=?",String.class,owner));
     }
+    @Autowired CustomerPortalService portals;
+    @Test void restoresCustomerQaDataButReinitializesInvitationsAndReappliesReporterDeletion()throws Exception {
+        var owner=account();var a=account();var b=account();
+        var metadata=new tools.jackson.databind.ObjectMapper().readValue(users.load(owner.ownerId()).get("payload").toString(),Map.class);
+        metadata.put("projects",List.of(Map.of("id","A","name","고객 프로젝트")));
+        db.update("UPDATE dim_workspaces SET payload=? WHERE owner_id=?",new tools.jackson.databind.ObjectMapper().writeValueAsString(metadata),owner.ownerId());
+        String portal=((Map<?,?>)portals.create(owner.ownerId(),Map.of("projectId","A"))).get("id").toString();
+        for(var customer:List.of(a,b)){portals.invite(owner.ownerId(),portal,Map.of("email",customer.getUsername()));portals.accept(customer.ownerId(),portal);portals.submit(customer.ownerId(),portal,Map.of("title",customer.ownerId(),"details","고객 QA 본문","kind","BUG"));}
+        portals.invite(owner.ownerId(),portal,Map.of("email","pending-backup@example.test"));
+        var full=service.backup(store,false);var ledger=service.backup(journal,true);var restored=target();restored.service.restore(store,full.id(),journal,ledger.id());
+        assertEquals(1,restored.db.queryForObject("SELECT COUNT(*) FROM dim_customer_portals",Integer.class));assertEquals(2,restored.db.queryForObject("SELECT COUNT(*) FROM dim_portal_qas",Integer.class));assertEquals(0,restored.db.queryForObject("SELECT COUNT(*) FROM dim_portal_members",Integer.class));assertEquals(0,restored.db.queryForObject("SELECT COUNT(*) FROM dim_portal_email_invites",Integer.class));
+        var selected=target();selected.service.restoreMember(store,full.id(),journal,ledger.id(),owner.ownerId());for(String table:List.of("dim_customer_portals","dim_portal_members","dim_portal_qas"))assertEquals(0,selected.db.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class));
+        retention.request(a,Map.of("password",password,"confirmation","탈퇴"));clock.advance(7*86400);retention.purgeDue();var latest=service.backup(journal,true);var reapplied=target();reapplied.service.restore(store,full.id(),journal,latest.id());
+        assertEquals(0,reapplied.db.queryForObject("SELECT COUNT(*) FROM dim_portal_qas WHERE reporter_id=?",Integer.class,a.ownerId()));assertEquals(1,reapplied.db.queryForObject("SELECT COUNT(*) FROM dim_portal_qas WHERE reporter_id=?",Integer.class,b.ownerId()));
+    }
+
 }
