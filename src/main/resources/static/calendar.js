@@ -229,9 +229,9 @@
         `<div id="event-timed" class="field-row">${field("시작", "localStart", localStart.slice(0, 19), "datetime-local")}${field("종료", "localEnd", localEnd.slice(0, 19), "datetime-local")}</div><div id="event-all-day" class="field-row">${field("시작 날짜", "startDate", source?.startDate || baseDay, "date")}${field("종료 날짜 (미포함)", "endDate", source?.endDate && source.endDate > source.startDate ? source.endDate : add(baseDay, 1), "date")}</div>` +
         `<div class="field-row"><label class="field">반복<select name="frequency">${["NONE", "DAILY", "WEEKLY", "MONTHLY"].map((v, i) => `<option value="${v}" ${(event?.frequency || "NONE") === v ? "selected" : ""}>${["없음", "매일", "매주", "매월"][i]}</option>`).join("")}</select></label>${field("반복 간격", "interval", event?.interval || 1, "number")}</div><div class="field-row">${field("반복 종료일 (선택)", "until", event?.until || "", "date", false)}${field("반복 횟수 (0=제한 없음)", "count", event?.count || 0, "number")}</div><label class="field">사전 알림<select name="remindMinutes">${leads(source?.remindMinutes ?? 15)}</select></label>` +
         (event
-          ? `<label class="field">수정·삭제 범위<select name="scope"><option value="all">전체 일정 / 전체 반복</option>${event.frequency !== "NONE" && occurrence ? '<option value="single" selected>이 발생만</option>' : ""}</select></label>`
+          ? `<label class="field">수정·삭제 범위<select name="scope"><option value="all">전체 일정 / 전체 반복</option>${event.frequency !== "NONE" && occurrence ? '<option value="single" selected>이 발생만</option><option value="following">이 발생 및 이후 일정</option>' : ""}</select></label>`
           : "") +
-        '<p class="quiet">반복/시각 전체 변경은 개별 예외를 초기화합니다. 매월 말일 조정, 존재하지 않는 반복 시각은 다음 유효 시각, 중복 시각은 첫 번째 시각을 사용합니다.</p>' +
+        '<p class="quiet">이후 수정은 선택한 원래 발생일부터 적용하고 이후 개별 예외를 초기화합니다. 이전 발생/예외는 유지합니다. 반복/시각 전체 변경은 개별 예외를 초기화합니다. 매월 말일 조정, 존재하지 않는 반복 시각은 다음 유효 시각, 중복 시각은 첫 번째 시각을 사용합니다.</p>' +
         (event ? button("일정 삭제", "delete-event-" + id, "danger-text") : ""),
       async (form) => {
         const body = Object.fromEntries(form);
@@ -240,7 +240,9 @@
           body[k] = Number(body[k]);
         if (event) {
           body.revision = event.revision;
-          body.occurrence = occurrence || event.startDate;
+          body.occurrence =
+            occurrence || event.firstOccurrence || event.startDate;
+          if (body.scope === "following") body.newId = idForCreate;
         } else body.id = idForCreate;
         await change(
           event ? "/api/events/" + id : "/api/events",
@@ -250,8 +252,19 @@
         shell();
       },
     );
+    const touched = new Set();
+    for (const input of $("#modal-form").querySelectorAll("input,select")) {
+      const remember = () => touched.add(input.name);
+      input.addEventListener("input", remember);
+      input.addEventListener("change", remember);
+    }
     const toggle = () => {
       const all = $("#modal [name=allDay]").checked;
+      if (all && !touched.has("endDate")) {
+        const start = $("#modal [name=startDate]").value;
+        const end = $("#modal [name=endDate]");
+        if (start && end.value <= start) end.value = add(start, 1);
+      }
       $("#event-timed").hidden = all;
       $("#event-all-day").hidden = !all;
       for (const el of $("#event-timed").querySelectorAll("input"))
@@ -259,6 +272,59 @@
       for (const el of $("#event-all-day").querySelectorAll("input"))
         el.disabled = !all;
     };
+    if (event && occurrence) {
+      $("#modal [name=scope]").onchange = () => {
+        const scope = $("#modal [name=scope]").value;
+        const anchor = event.startDate,
+          day = scope === "following" ? occurrence : anchor;
+        const span = Math.round(
+          (date(event.endDate) - date(anchor)) / 86400000,
+        );
+        const defaults = {
+          localStart: day + event.localStart.slice(10),
+          localEnd: add(day, span) + event.localEnd.slice(10),
+          startDate: day,
+          endDate: add(day, span),
+          count: event.count,
+          frequency: event.frequency,
+          interval: event.interval,
+          until: event.until,
+        };
+        const basis = scope === "single" ? source : event;
+        for (const name of [
+          "title",
+          "page",
+          "timezone",
+          "allDay",
+          "remindMinutes",
+        ])
+          defaults[name] = basis[name];
+        if (scope === "single") {
+          for (const name of ["localStart", "localEnd", "startDate", "endDate"])
+            defaults[name] = source[name];
+        }
+        if (scope === "following" && event.count) {
+          const index = (value) =>
+            event.frequency === "MONTHLY"
+              ? ((Number(value.slice(0, 4)) - Number(anchor.slice(0, 4))) * 12 +
+                  Number(value.slice(5, 7)) -
+                  Number(anchor.slice(5, 7))) /
+                event.interval
+              : Math.round((date(value) - date(anchor)) / 86400000) /
+                (event.interval * (event.frequency === "WEEKLY" ? 7 : 1));
+          defaults.count =
+            event.count -
+            (index(occurrence) - index(event.firstOccurrence || anchor));
+        }
+        for (const [name, value] of Object.entries(defaults))
+          if (!touched.has(name)) {
+            const input = $("#modal [name=" + name + "]");
+            if (input.type === "checkbox") input.checked = value === true;
+            else input.value = value;
+          }
+        toggle();
+      };
+    }
     $("#modal [name=allDay]").onchange = toggle;
     toggle();
     for (const el of $("#event-timed").querySelectorAll("input")) el.step = "1";
@@ -270,7 +336,7 @@
           await change("/api/events/" + id, "DELETE", {
             revision: event.revision,
             scope,
-            occurrence: occurrence || event.startDate,
+            occurrence: occurrence || event.firstOccurrence || event.startDate,
           });
           $("#modal").close();
           shell();
@@ -349,6 +415,7 @@
     const labels = {
       PENDING: "전달 대기",
       DELIVERED: "전달 완료",
+      INHERITED: "이전 구간에서 전달됨",
       CANCELLED: "취소",
       FAILED: "실패",
       EXPIRED: "만료",

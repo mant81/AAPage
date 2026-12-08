@@ -95,6 +95,26 @@ final class TransferFormat {
         }
         return Map.of("data",result,"removedLinks",removed[0]);
     }
+    static Map<String,Object> prepareMixed(Map<String,Object> data,String mode,Set<String> ownPages,Map<String,Object> decisions,Map<String,Set<String>> existing){
+        var collections=List.of("spaces","pages","tasks","events");if(decisions.keySet().stream().anyMatch(key->!collections.contains(key)))bad("알 수 없는 충돌 도메인입니다.");
+        var result=cloneMap(data);var maps=new HashMap<String,Map<String,String>>();var policies=new HashMap<String,Map<String,String>>();var skipped=new LinkedHashMap<String,Integer>();int decisionCount=0;
+        for(String collection:collections){
+            var choices=decisions.containsKey(collection)?object(decisions.get(collection)):Map.<String,Object>of();if(choices.size()>1000)bad("충돌 정책 수를 확인하세요.");
+            var ids=new HashMap<String,String>();var modes=new HashMap<String,String>();
+            for(var item:list(result.get(collection))){String id=PageContent.id(item.get("id")),policy=Objects.toString(choices.getOrDefault(id,mode));if(!Set.of("copy","skip","replace").contains(policy))bad("충돌 처리 방법을 선택하세요.");ids.put(id,policy.equals("copy")?UUID.randomUUID().toString():id);modes.put(id,policy);}
+            for(String id:choices.keySet())if(!ids.containsKey(id))bad("파일에 없는 충돌 항목입니다.");
+            decisionCount+=choices.size();maps.put(collection,ids);policies.put(collection,modes);skipped.put(collection,0);
+        }
+        var targets=new HashSet<>(ownPages);targets.addAll(maps.get("pages").values());int[] removed={0};
+        for(String collection:collections){var values=new ArrayList<Map<String,Object>>();for(var item:list(result.get(collection))){String original=item.get("id").toString();
+            if("skip".equals(policies.get(collection).get(original))&&existing.getOrDefault(collection,Set.of()).contains(original)){skipped.put(collection,skipped.get(collection)+1);continue;}
+            item.put("id",maps.get(collection).get(original));
+            if(collection.equals("pages")){item.put("space",mapped(maps.get("spaces"),item.get("space")));if(item.get("parent")!=null&&!"".equals(item.get("parent")))item.put("parent",mapped(maps.get("pages"),item.get("parent")));rewrite(item.get("content"),maps.get("pages"),targets,removed);if(item.get("body") instanceof String body)item.put("body",markdown(body,maps.get("pages"),targets));}
+            else if(Set.of("tasks","events").contains(collection)){item.put("page",mapped(maps.get("pages"),item.get("page")));if(item.get("exceptions") instanceof Map<?,?> exceptions)for(Object raw:exceptions.values())if(raw instanceof Map<?,?> value&&!Boolean.TRUE.equals(value.get("cancelled"))){var exception=object(value);exception.put("page",mapped(maps.get("pages"),exception.get("page")));}}
+            values.add(item);
+        }result.put(collection,values);}
+        return Map.of("data",result,"removedLinks",removed[0],"skipped",skipped,"decisionCount",decisionCount);
+    }
     private static Object mapped(Map<String,String> ids,Object value){return ids.getOrDefault(Objects.toString(value,""),Objects.toString(value,""));}
     private static void rewrite(Object value,Map<String,String> ids,Set<String> targets,int[] removed) {
         if(!(value instanceof Map<?,?>))return;var node=object(value);

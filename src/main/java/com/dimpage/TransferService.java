@@ -80,11 +80,13 @@ public class TransferService {
             if("replace".equals(vaultPolicy)&&(source.get("vault")==null||!Boolean.TRUE.equals(body.get("consent"))))TransferFormat.bad("보관함 교체에 별도 동의가 필요합니다.");
             var prepared=tx.execute(status->{
                 String base=fingerprint(owner);var own=new HashSet<String>();for(var page:pageMapper.pages(owner))own.add(page.get("id").toString());
-                var transformed=TransferFormat.prepare(source,mode,own);var data=TransferFormat.object(transformed.get("data"));
+                var decisions=body.containsKey("decisions")?TransferFormat.object(body.get("decisions")):Map.<String,Object>of();
+                var existing=new HashMap<String,Set<String>>();for(String collection:List.of("spaces","pages","tasks","events")){var ids=new HashSet<String>();if(Set.of("spaces","pages").contains(collection)){for(var item:collection.equals("spaces")?pageMapper.spaces(owner):pageMapper.pages(owner))if(item.get("group")==null)ids.add(item.get("id").toString());}else for(var item:ReminderEngine.list(TransferFormat.JSON.readValue(pageMapper.lockWorkspace(owner).get("payload").toString(),Map.class).get(collection)))ids.add(item.get("id").toString());existing.put(collection,ids);}
+                var transformed=decisions.isEmpty()?TransferFormat.prepare(source,mode,own):TransferFormat.prepareMixed(source,mode,own,decisions,existing);var data=TransferFormat.object(transformed.get("data"));
                 var current=TransferFormat.object(TransferFormat.JSON.readValue(pageMapper.lockWorkspace(owner).get("payload").toString(),Map.class));
                 boolean keepRefs="replace".equals(vaultPolicy)||(source.get("vault")!=null&&Objects.equals(source.get("vault"),current.get("vault")));int removedRefs=0;
                 if(!keepRefs)for(var page:TransferFormat.list(data.get("pages"))){Object refs=page.get("vaultRefs");if(refs instanceof List<?> values)removedRefs+=values.size();page.put("vaultRefs",List.of());}
-                var content=new LinkedHashMap<String,Object>();content.put("data",data);content.put("mode",mode);content.put("vaultPolicy",vaultPolicy);
+                var content=new LinkedHashMap<String,Object>();content.put("data",data);content.put("mode",decisions.isEmpty()?mode:"replace");content.put("vaultPolicy",vaultPolicy);if(!decisions.isEmpty()){content.put("mixedSkipped",transformed.get("skipped"));content.put("decisionCount",transformed.get("decisionCount"));}
                 var result=apply(owner,content);result.put("removedVaultRefs",removedRefs);result.put("removedLinks",transformed.get("removedLinks"));result.put("mode",mode);result.put("vaultPolicy",vaultPolicy);
                 status.setRollbackOnly();return Map.<String,Object>of("base",base,"content",content,"result",result);
             });
@@ -96,6 +98,7 @@ public class TransferService {
         result.put("pagesAndSpaces",applying("스페이스/페이지 복원",()->pages.importGraph(owner,TransferFormat.list(data.get("spaces")),TransferFormat.list(data.get("pages")),mode)));
         result.put("tasks",applying("업무 복원",()->tasks.importTasks(owner,TransferFormat.list(data.get("tasks")),mode)));
         result.put("events",applying("일정 복원",()->calendar.importEvents(owner,TransferFormat.list(data.get("events")),mode)));
+        if(content.get("mixedSkipped") instanceof Map<?,?> skipped){for(String key:List.of("pagesAndSpaces","tasks","events")){var counts=new LinkedHashMap<>(TransferFormat.object(result.get(key)));int extra="pagesAndSpaces".equals(key)?((Number)skipped.get("spaces")).intValue()+((Number)skipped.get("pages")).intValue():((Number)skipped.get(key)).intValue();counts.put("skipped",((Number)counts.get("skipped")).intValue()+extra);result.put(key,counts);}result.put("decisionCount",content.get("decisionCount"));}
         if("replace".equals(content.get("vaultPolicy"))) {
             VaultEnvelope.validate(data.get("vault"));long revision=((Number)pageMapper.lockWorkspace(owner).get("revision")).longValue();pages.saveMetadata(owner,revision,Map.of("vault",data.get("vault")));
         }

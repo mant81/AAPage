@@ -109,4 +109,81 @@ class CalendarDomainTest {
         version=((Number)users.load(owner).get("revision")).longValue();pages.saveMetadata(owner,version,Map.of("settings",Map.of("notificationPrivacy",true)));assertEquals("일정 알림",calendar.notifications(owner).getFirst().get("title"));assertEquals(0,calendar.notifications(other).size());
         status(404,()->calendar.snooze(other,id(job),Map.of("minutes",5,"requestId","foreign")));status(404,()->calendar.readNotification(other,id(job)));status(404,()->calendar.retry(other,id(job)));
     }
+    @Test void followingSplitPreservesMonthEndPhaseAndEarlierExceptions(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-31T09:00","2027-01-31T10:00");input.put("frequency","MONTHLY");input.put("count",5);var original=calendar.create(owner,input);
+        calendar.patch(owner,id(original),Map.of("revision",1,"scope","single","occurrence","2027-01-31","title","이전 예외"));calendar.patch(owner,id(original),Map.of("revision",2,"scope","single","occurrence","2027-03-31","title","제거할 이후 예외"));
+        var next=calendar.patch(owner,id(original),Map.of("revision",3,"scope","following","occurrence","2027-02-28","title","이후 제목","newId","monthly-following"));assertEquals("2027-02-28",next.get("firstOccurrence"));assertEquals(4,next.get("count"));assertEquals("2027-01-31T09:00",next.get("localStart"));
+        var visible=occurrences(owner,"2027-01-01","2027-04-01","UTC");assertEquals(List.of("2027-01-31","2027-02-28","2027-03-31"),visible.stream().map(e->e.get("occurrence")).toList());assertEquals("이전 예외",visible.getFirst().get("title"));assertEquals("이후 제목",visible.getLast().get("title"));
+        assertEquals(List.of("2027-04-30","2027-05-31"),occurrences(owner,"2027-04-01","2027-06-01","UTC").stream().map(e->e.get("occurrence")).toList());assertEquals(4,rev(calendar.read(owner,id(original))));calendar.patch(owner,id(next),Map.of("revision",1,"scope","all","title","동일 시각 전체 이름","localStart","2027-01-31T09:00:00","localEnd","2027-01-31T10:00:00"));assertEquals("2027-02-28",calendar.read(owner,id(next)).get("firstOccurrence"));assertEquals(3,occurrences(owner,"2027-01-01","2027-04-01","UTC").size());
+    }
+    @Test void followingRangesCanSplitAgainAndDeleteWithoutRemovingEarlierPeriods(){
+        String owner=account(),other=account(),page=page(owner);var input=event(page,"2027-01-01T10:00","2027-01-01T11:00");input.put("frequency","DAILY");input.put("count",5);var first=calendar.create(owner,input);
+        status(404,()->calendar.patch(other,id(first),Map.of("revision",1,"scope","following","occurrence","2027-01-03","title","외부")));
+        var second=calendar.patch(owner,id(first),Map.of("revision",1,"scope","following","occurrence","2027-01-03","title","중간"));var third=calendar.patch(owner,id(second),Map.of("revision",1,"scope","following","occurrence","2027-01-04","title","마지막"));assertEquals(2,third.get("count"));
+        assertEquals(5,occurrences(owner,"2027-01-01","2027-01-08","UTC").size());status(409,()->calendar.patch(owner,id(first),Map.of("revision",1,"scope","following","occurrence","2027-01-02","title","오래된 변경")));
+        calendar.delete(owner,id(third),Map.of("revision",1,"scope","following","occurrence","2027-01-04"));assertEquals(List.of("2027-01-01","2027-01-02","2027-01-03"),occurrences(owner,"2027-01-01","2027-01-08","UTC").stream().map(e->e.get("occurrence")).toList());
+        var same=calendar.patch(owner,id(second),Map.of("revision",2,"scope","following","occurrence","2027-01-03","title","첫 발생 변경"));assertEquals(id(second),id(same));assertEquals(3,occurrences(owner,"2027-01-01","2027-01-08","UTC").size());
+    }
+    @Test void followingKeepsNominalLocalTimeAcrossDstAndRejectsIdentityCollisions(){
+        String owner=account(),page=page(owner);var input=event(page,"2026-03-01T02:30","2026-03-01T03:30");input.put("timezone","America/New_York");input.put("frequency","DAILY");input.put("count",10);var first=calendar.create(owner,input);var used=calendar.create(owner,event(page,"2026-03-12T10:00","2026-03-12T11:00"));
+        status(409,()->calendar.patch(owner,id(first),Map.of("revision",1,"scope","following","occurrence","2026-03-08","title","충돌","newId",id(used))));assertEquals(1,rev(calendar.read(owner,id(first))));
+        var next=calendar.patch(owner,id(first),Map.of("revision",1,"scope","following","occurrence","2026-03-08","title","DST 이후","localStart","2026-03-08T02:30","localEnd","2026-03-08T03:30"));
+        var visible=occurrences(owner,"2026-03-08","2026-03-11","America/New_York");assertEquals(3,visible.size());assertEquals("2026-03-08T03:30",visible.getFirst().get("localStart"));assertEquals("2026-03-09T02:30",visible.get(1).get("localStart"));assertEquals(3,next.get("count"));
+    }
+    @Test void followingInheritsDeliveredMarkersWithoutSendingOrCountingAnotherNotification(){
+        String owner=account(),page=page(owner);var input=event(page,"2026-03-01T00:10","2026-03-01T01:10");input.put("frequency","DAILY");input.put("count",3);var original=calendar.create(owner,input);
+        var job=reminders.jobs(owner).stream().filter(j->"2026-03-02".equals(j.get("occurrence"))).findFirst().orElseThrow();clock.advance(86400+360);delivery.deliver(owner,id(job));calendar.readNotification(owner,id(job));
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2026-03-02","title","이미 알린 이후","remindMinutes",0));var inherited=reminders.jobs(owner).stream().filter(j->id(next).equals(j.get("resource"))&&"2026-03-02".equals(j.get("occurrence"))).findFirst().orElseThrow();assertEquals("INHERITED",inherited.get("state"));clock.advance(600);delivery.deliver(owner,id(inherited));assertEquals(1,calendar.notifications(owner).size());assertEquals(1,reminders.jobs(owner).stream().filter(j->"DELIVERED".equals(j.get("state"))).count());
+    }
+    @Test void wholeTimezoneAndTimeEditsDoNotReopenThePrefixOfSplitRanges(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-01T09:00","2027-01-01T10:00");input.put("frequency","DAILY");input.put("count",5);var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-01-03","title","이후 구간"));
+        var changed=calendar.patch(owner,id(next),Map.of("revision",1,"scope","all","timezone","Asia/Seoul"));assertEquals("2027-01-03",changed.get("firstOccurrence"));
+        assertEquals(List.of("2027-01-01","2027-01-02","2027-01-03","2027-01-04","2027-01-05"),occurrences(owner,"2027-01-01","2027-01-08","UTC").stream().map(e->e.get("occurrence")).toList());
+        changed=calendar.patch(owner,id(next),Map.of("revision",2,"scope","all","localStart","2027-01-01T11:00","localEnd","2027-01-01T12:00"));assertEquals("2027-01-03",changed.get("firstOccurrence"));assertEquals(3,changed.get("count"));assertEquals(2,rev(calendar.read(owner,id(original))));
+        assertEquals("2027-01-03T11:00",occurrences(owner,"2027-01-03","2027-01-04","Asia/Seoul").getFirst().get("localStart"));
+    }
+    @Test void wholeRuleChangesStartAtTheCurrentSegmentAndKeepMonthEndForTimeOnlyChanges(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-31T09:00","2027-01-31T10:00");input.put("frequency","MONTHLY");input.put("count",5);var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-02-28","title","이후 월말"));
+        var changed=calendar.patch(owner,id(next),Map.of("revision",1,"scope","all","timezone","Asia/Seoul","localStart","2027-01-31T11:00","localEnd","2027-01-31T12:00"));assertEquals("2027-02-28",changed.get("firstOccurrence"));
+        assertEquals(List.of("2027-02-28","2027-03-31"),occurrences(owner,"2027-02-01","2027-04-01","UTC").stream().map(e->e.get("occurrence")).toList());
+        changed=calendar.patch(owner,id(next),Map.of("revision",2,"scope","all","frequency","WEEKLY"));assertEquals("2027-02-28T11:00",changed.get("localStart"));assertEquals("2027-02-28",changed.get("firstOccurrence"));
+        assertEquals(List.of("2027-02-28","2027-03-07","2027-03-14","2027-03-21"),occurrences(owner,"2027-02-01","2027-04-01","UTC").stream().map(e->e.get("occurrence")).toList());
+    }
+    @Test void wholeAllDayIntervalAndExplicitDateChangesRespectSegmentBounds(){
+        String owner=account(),page=page(owner);var input=new LinkedHashMap<String,Object>(Map.of("page",page,"title","종일","timezone","UTC","allDay",true,"startDate","2027-01-01","endDate","2027-01-02","frequency","DAILY","until","2027-01-05"));var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-01-03","title","이후"));
+        var changed=calendar.patch(owner,id(next),Map.of("revision",1,"scope","all","interval",2));assertEquals("2027-01-03",changed.get("firstOccurrence"));assertEquals("2027-01-03",changed.get("startDate"));
+        assertEquals(List.of("2027-01-01","2027-01-02","2027-01-03","2027-01-05"),occurrences(owner,"2027-01-01","2027-01-08","UTC").stream().map(e->e.get("occurrence")).toList());
+        changed=calendar.patch(owner,id(next),Map.of("revision",2,"scope","all","startDate","2027-01-04","endDate","2027-01-05"));assertEquals("2027-01-04",changed.get("firstOccurrence"));
+        assertEquals(List.of("2027-01-01","2027-01-02","2027-01-04"),occurrences(owner,"2027-01-01","2027-01-08","UTC").stream().map(e->e.get("occurrence")).toList());
+    }
+    @Test void followingTimeAndEndOnlyChangesKeepMonthlyPhaseAcrossRepeatedSplits(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-31T09:00","2027-01-31T10:00");input.put("frequency","MONTHLY");input.put("count",5);var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-02-28","localStart","2027-02-28T11:00","localEnd","2027-02-28T12:00"));assertEquals("2027-01-31T11:00",next.get("localStart"));assertEquals("2027-02-28",next.get("firstOccurrence"));assertEquals(4,next.get("count"));
+        next=calendar.patch(owner,id(next),Map.of("revision",1,"scope","following","occurrence","2027-02-28","localEnd","2027-02-28T13:00"));assertEquals("2027-01-31T13:00",next.get("localEnd"));
+        var last=calendar.patch(owner,id(next),Map.of("revision",2,"scope","following","occurrence","2027-03-31","localStart","2027-03-31T14:00","localEnd","2027-03-31T15:00"));assertEquals(3,last.get("count"));
+        assertEquals(List.of("2027-02-28","2027-03-31","2027-04-30"),occurrences(owner,"2027-02-01","2027-05-01","UTC").stream().map(e->e.get("occurrence")).toList());assertEquals("2027-05-31",occurrences(owner,"2027-05-01","2027-06-01","UTC").getFirst().get("occurrence"));assertEquals("2027-01-31T09:00",calendar.read(owner,id(original)).get("localStart"));
+    }
+    @Test void followingTimezoneAndAllDayDurationChangesKeepMonthlyUntilPhase(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-31T09:00","2027-01-31T10:00");input.put("frequency","MONTHLY");input.put("until","2027-05-31");var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-02-28","timezone","Asia/Seoul"));assertEquals("2027-01-31",next.get("startDate"));
+        var all=calendar.patch(owner,id(next),Map.of("revision",1,"scope","following","occurrence","2027-03-31","allDay",true,"startDate","2027-03-31","endDate","2027-04-02"));assertEquals("2027-03-31",all.get("firstOccurrence"));assertEquals("2027-01-31",all.get("startDate"));assertEquals("2027-02-02",all.get("endDate"));assertEquals("2027-05-31",all.get("until"));
+        var visible=occurrences(owner,"2027-03-01","2027-06-01","Asia/Seoul");assertEquals(List.of("2027-03-31","2027-04-30","2027-05-31"),visible.stream().map(e->e.get("occurrence")).toList());assertEquals("2027-05-02",visible.get(1).get("endDate"));assertEquals("2027-06-02",visible.get(2).get("endDate"));
+    }
+    @Test void followingDateAndRuleChangesStillRebaseExplicitly(){
+        String owner=account(),page=page(owner);var input=event(page,"2027-01-31T09:00","2027-01-31T10:00");input.put("frequency","MONTHLY");input.put("count",4);var original=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(original),Map.of("revision",1,"scope","following","occurrence","2027-02-28","frequency","WEEKLY"));assertEquals("2027-02-28",next.get("startDate"));assertEquals(List.of("2027-02-28","2027-03-07","2027-03-14"),occurrences(owner,"2027-02-01","2027-04-01","UTC").stream().map(e->e.get("occurrence")).toList());
+        var moved=calendar.patch(owner,id(next),Map.of("revision",1,"scope","following","occurrence","2027-03-07","localStart","2027-03-08T11:00","localEnd","2027-03-08T12:00"));assertEquals("2027-03-08",moved.get("firstOccurrence"));assertEquals(List.of("2027-02-28","2027-03-08","2027-03-15"),occurrences(owner,"2027-02-01","2027-04-01","UTC").stream().map(e->e.get("occurrence")).toList());
+    }
+    @Test void followingAllDayUntilBoundariesAndExplicitRebaseKeepPriorSegments(){
+        String owner=account(),page=page(owner);var input=new LinkedHashMap<String,Object>(Map.of("page",page,"title","종일 격주","timezone","Asia/Seoul","allDay",true,"startDate","2027-01-01","endDate","2027-01-02","frequency","WEEKLY","interval",2,"until","2027-02-12","remindMinutes",-1));var first=calendar.create(owner,input);
+        var next=calendar.patch(owner,id(first),Map.of("revision",1,"scope","following","occurrence","2027-01-15","title","이후 종일"));assertEquals("2027-01-14",calendar.read(owner,id(first)).get("until"));assertEquals("2027-02-12",next.get("until"));assertEquals(0,next.get("count"));
+        assertEquals(List.of("2027-01-01","2027-01-15","2027-01-29","2027-02-12"),occurrences(owner,"2027-01-01","2027-02-15","Asia/Seoul").stream().map(e->e.get("occurrence")).toList());
+        status(400,()->calendar.patch(owner,id(next),Map.of("revision",1,"scope","following","occurrence","2027-01-29","until","2027-01-28")));assertEquals(1,rev(calendar.read(owner,id(next))));
+        var rebased=calendar.patch(owner,id(next),Map.of("revision",1,"scope","following","occurrence","2027-01-29","startDate","2027-01-30","endDate","2027-01-31"));assertEquals("2027-01-30",rebased.get("firstOccurrence"));assertEquals(List.of("2027-01-01","2027-01-15","2027-01-30"),occurrences(owner,"2027-01-01","2027-02-15","Asia/Seoul").stream().map(e->e.get("occurrence")).toList());
+        calendar.delete(owner,id(rebased),Map.of("revision",1,"scope","following","occurrence","2027-01-30"));assertEquals(2,occurrences(owner,"2027-01-01","2027-02-15","Asia/Seoul").size());
+    }
+
 }

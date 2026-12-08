@@ -167,8 +167,12 @@ try {
   };
   const state = async () =>
     (await page.request.get(base + "/api/workspace")).json();
-  const day = (n) =>
-    new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const calendarToday = await page.evaluate(() => today());
+  const day = (n) => {
+    const value = new Date(calendarToday + "T00:00:00Z");
+    value.setUTCDate(value.getUTCDate() + n);
+    return value.toISOString().slice(0, 10);
+  };
   await page.locator(".nav-item[data-view=pages]").click();
   await page.locator("[data-action=onboarding-page]").click();
   await page.locator("#page-title").fill("일정 원본 문서");

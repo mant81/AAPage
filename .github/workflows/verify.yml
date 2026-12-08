@@ -40,6 +40,7 @@ jobs:
       - run: npm run test:crypto
       - run: npm run build:editor
       - run: ./gradlew test bootJar --no-daemon --max-workers=2
+      - run: npm run test:checkpoint:cli
       - run: npm run test:backup:cli
       - run: npm run test:keys:cli
       - run: npx playwright install --with-deps chromium firefox webkit
@@ -49,6 +50,7 @@ jobs:
       - run: npm run test:browser
       - run: npm run test:browser:pages
       - run: npm run test:browser:tasks
+      - run: npm run test:browser:refinement
       - run: npm run test:browser:calendar
       - run: npm run test:browser:private
       - run: npm run test:browser:transfer

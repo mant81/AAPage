@@ -113,8 +113,8 @@ GET /api/tasks 이후 taskProtocol=2인 워크스페이스의 metadata PUT은 ta
 | GET /api/events | 본인 일정 정의 목록, 최초 접근 시 일정/알림 원본 전환 |
 | POST /api/events | page·title·timezone·시작/종료와 반복/알림 → revision 포함 일정 |
 | GET /api/events/{id} | 본인 일정 정의·예외 |
-| PATCH /api/events/{id} | revision, scope=all/single, 선택 occurrence, 변경 필드 |
-| DELETE /api/events/{id} | revision, scope=all/single, 선택 occurrence → status=deleted |
+| PATCH /api/events/{id} | revision, scope=all/single/following, 선택 occurrence·newId, 변경 필드 |
+| DELETE /api/events/{id} | revision, scope=all/single/following, 선택 occurrence → status=deleted |
 | GET /api/calendar | from·to(종료 제외 날짜)·timezone → events·occurrences·deadlines |
 | GET /api/notifications | 본인 앱 내 알림·읽음·유형·다시 알림 가능 여부 |
 | POST /api/notifications/{id}/read | 본인 알림 읽음 |
@@ -130,12 +130,16 @@ frequency=NONE/DAILY/WEEKLY/MONTHLY, interval=1~365, count=0~1,000(0=무제한),
 count와 until은 함께 지정할 수 없다. remindMinutes=-1은 알림 없음, 0~10,080은 시작 전 분이다.
 조회는 1~94일, 일정 기간은 최대 31일이다. 단일 수정/삭제의 occurrence는 원래 발생 날짜다.
 전체 반복/시각 변경은 예외를 초기화한다. 이동한 단일 발생도 새 표시 범위에서 조회한다.
+following은 occurrence부터 이후 구간을 수정/삭제한다. 중간 수정은 원본 revision도 증가시키고 새 구간(revision=1)을 반환한다. 선택 newId는 활성/휴지통 충돌 시 409다. 첫 발생 수정은 같은 ID를 유지한다.
+전체/이후 수정에서 날짜와 반복 유형/간격을 유지하는 시각·기간·시간대·종일 변경은 원래 반복 위상과 구간 경계를 유지한다. 반복 유형/간격 변경은 현재 구간 첫 발생일에서 시작하며, 명시적인 시작 날짜 변경은 그 날짜로 이동한다.
+firstOccurrence는 응답/이동식 파일의 구간 시작이고 일반 생성/PATCH에서 직접 입력하지 않는다. count는 구간 기준이다. 반복 기준을 유지하면 원래 월말/DST 위상을 보존한다. 상세는 [이후 일정 계약](../01_feature/calendar-reminders.md#이후-일정-범위)을 따른다.
 
 업무 API도 remindMinutes·reminderTime(HH:mm 또는 HH:mm:ss)·timezone을 받는다.
 마감 날짜는 날짜 값이며 선택한 기준 시각에서 사전 알림을 계산한다.
 다시 알림 간격은 5/10/30/60/1,440분이며 같은 requestId의 재요청은 동일 예약을 반환한다.
 완료·보류·삭제·알림 해제 대상은 다시 알림을 거부한다. 예약 상태는
-PENDING/DELIVERED/CANCELLED/FAILED/EXPIRED이고 attempts는 실패 횟수다.
+PENDING/DELIVERED/CANCELLED/FAILED/EXPIRED/INHERITED이고 attempts는 실패 횟수다.
+INHERITED는 분리 전 구간에서 이미 전달한 발생의 중복 억제 표식이며 새 알림/전달 건수를 만들거나 수동 재시도하지 않는다.
 스케줄러는 상태·알림 삽입을 한 DB 트랜잭션에서 처리하고 동일 예약의 전달 키를 중복 생성하지 않는다.
 notificationPrivacy는 기본 true다. 조회에서도 제목을 일반화해 이전 알림의 제목 노출을 억제한다.
 
@@ -170,7 +174,7 @@ UUID 이외 문자열·객체·필드명/비밀값은 400으로 거부한다. �
 | POST /api/exports | password, format(json/bundle), includeVault, consent | 5분간 유효한 id/token, 개수·형식·보관함 포함 여부 |
 | POST /api/exports/{id}/download | token | 한 번만 JSON/ZIP 바이트, attachment·no-store; 소비/만료 410 |
 | POST /api/imports/inspect | multipart file | 검증한 manifest; 도메인 쓰기 없음 |
-| POST /api/imports/preview | password, manifest, mode(copy/skip/replace), vaultPolicy(keep/replace), consent | READY와 id/token·적용 개수·제거 참조/링크 수, 또는 FAILED·실패 단계/이유 |
+| POST /api/imports/preview | password, manifest, mode(copy/skip/replace), 선택 decisions, vaultPolicy(keep/replace), consent | READY와 id/token·적용 개수·제거 참조/링크 수, 또는 FAILED·실패 단계/이유 |
 | POST /api/imports/{id}/commit | token | APPLIED 영수증; 동일 토큰 재시도는 같은 영수증 |
 | GET /api/data-transfers | 없음 | 본인의 최근 처리 기록, 토큰·payload 제외 |
 
@@ -178,6 +182,8 @@ UUID 이외 문자열·객체·필드명/비밀값은 400으로 거부한다. �
 복원 대상 변경은 409와 실패 기록으로 새 미리보기를 요구한다.
 입력/파일 오류는 400, 크기 초과는 413이다. preview 내부 항목 검증 실패는 HTTP 200의 FAILED로
 전체 롤백 결과를 반환하고, 재인증/잘못된 모드 등 요청 자체 오류는 HTTP 오류를 사용한다.
+decisions는 `{pages:{"source-id":"replace"},tasks:{"source-task":"copy"}}`처럼 spaces/pages/tasks/events별 원본 ID의 예외를 받는다. 컬렉션당 최대 1,000개이며 미등록 ID/도메인/정책은 거부한다. 생략 시 기존 전체 정책을 유지한다.
+혼합 결과는 사본 ID/참조를 준비한 뒤 같은 미리보기·전체 트랜잭션으로 적용한다. 영수증 decisionCount는 명시한 예외 수이며 skipped는 실제 건너뛴 활성 충돌 수를 포함한다.
 exports·inspect·preview는 기존 IP/경로별 30회/15분 제한을 적용한다.
 파일은 10 MiB, multipart 요청은 11 MB, ZIP 해제 총량은 20 MiB다.
 백업 파일의 별도 암호화/복호화는 브라우저에서 수행하며 해당 비밀번호는 API 입력이 아니다.

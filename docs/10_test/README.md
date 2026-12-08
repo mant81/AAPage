@@ -37,3 +37,11 @@ LIVE_ENV_VERIFIED는 실제 연계·운영 유사 환경 확인을 뜻한다.
 - [로그인 진입·프로젝트별 고객 QA 검증](customer-portal-verification.md): 현재 변경의 후보·인증/프로젝트 격리·삭제/복구·브라우저 근거.
 
 - [고객 담당자 계정·요청자 통계](customer-qa-accounts-verification.md): 일괄 초대·미가입자 활성화·소유자 전용 요청자/기간 집계·검증.
+
+- [반복·가져오기 후속 검증](phase-four-refinement-verification.md): 이후 구간·혼합 정책·다중 창 충돌·대응 실행물 사본의 지정 근거.
+
+- [개발 사본 도구 검증](development-checkpoint-verification.md): 원본 잠금·대응 파일 보존·해시/권한·실패 거부 근거.
+
+- [일정 범위 화면 개선](calendar-scope-improvement-verification.md): 예외 기본값 전파 방지·수정 값 보존·가져오기 정책 준비 개선의 현재 후보.
+
+- [일정 검토 결함 검증](calendar-review-fixes-verification.md): 전체 수정 구간·종일 종료일·직접 입력 보존의 현재 후보.

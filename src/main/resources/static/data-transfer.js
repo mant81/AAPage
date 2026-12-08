@@ -341,13 +341,31 @@
         sum + source[key].filter((x) => ids.has(x.id)).length,
       0,
     );
+    const labels = {
+      spaces: "스페이스",
+      pages: "페이지",
+      tasks: "업무",
+      events: "일정",
+    };
+    const rows = Object.entries(existing).flatMap(([collection, ids]) =>
+      source[collection]
+        .filter((item) => ids.has(item.id))
+        .map((item) => ({
+          collection,
+          id: item.id,
+          title: item.title || item.name || item.id,
+        })),
+    );
+    const choices = new Map(),
+      selected = new Set(rows.map((_, i) => i));
+    let conflictPage = 0;
     dataModal(
       "복원 내용 미리 확인",
       "<p>" +
         countText(counts) +
         " · 현재 ID 충돌 " +
         conflicts +
-        '개</p><div class="transfer-preview-list">' +
+        '개</p><div class="transfer-preview-list" tabindex="0" role="region" aria-label="가져올 페이지 요약">' +
         source.pages
           .slice(0, 30)
           .map(
@@ -359,6 +377,9 @@
           ? "<p>외 " + (source.pages.length - 30) + "개</p>"
           : "") +
         '</div><label class="field">충돌 처리<select name="mode"><option value="copy">사본으로 추가 (새 ID)</option><option value="skip">동일 ID 건너뛰기</option><option value="replace">동일 ID 교체</option></select></label>' +
+        (rows.length
+          ? '<section aria-label="충돌 항목 정책"><p>개별 설정이 없는 항목은 위의 기본 정책을 적용합니다. 혼합 정책의 관계가 맞지 않으면 전체 복원을 취소합니다.</p><label class="check-line"><input type="checkbox" id="import-select-all" checked>모든 충돌 선택</label><label class="field">선택 항목 일괄 정책<select id="import-batch-mode"><option value="copy">사본 추가</option><option value="skip">건너뛰기</option><option value="replace">교체</option><option value="">기본 정책 따르기</option></select></label><button type="button" class="subtle" id="apply-import-policy">선택 항목에 적용</button><p id="import-policy-status" role="status"></p><div id="import-conflict-rows" class="transfer-preview-list"></div><div><button type="button" class="subtle" id="import-conflict-prev">이전 충돌</button><span id="import-conflict-range"></span><button type="button" class="subtle" id="import-conflict-next">다음 충돌</button></div></section>'
+          : "") +
         (source.vault
           ? '<label class="field">보관함<select name="vaultPolicy"><option value="keep">현재 보관함 유지</option><option value="replace">파일 보관함으로 교체</option></select></label><label class="check-line"><input type="checkbox" name="consent">기존 보관함 교체와 파일 마스터/복구키 필요에 별도로 동의합니다</label>'
           : '<p class="quiet">보관함이 없는 파일입니다. 가져오는 페이지의 보관함 참조는 제거합니다.</p>') +
@@ -368,6 +389,20 @@
         await flushChanges();
         const result = await transport("/api/imports/preview", {
           manifest,
+          decisions: Object.fromEntries(
+            Object.keys(labels)
+              .map((collection) => [
+                collection,
+                Object.fromEntries(
+                  rows.flatMap((r, i) =>
+                    r.collection === collection && choices.has(i)
+                      ? [[r.id, choices.get(i)]]
+                      : [],
+                  ),
+                ),
+              ])
+              .filter(([, values]) => Object.keys(values).length),
+          ),
           mode: form.get("mode"),
           vaultPolicy: form.get("vaultPolicy") || "keep",
           consent: form.get("consent") === "on",
@@ -385,6 +420,77 @@
       },
       "서버 검증/미리보기",
     );
+    if (rows.length) {
+      const draw = () => {
+        const from = conflictPage * 100,
+          to = Math.min(from + 100, rows.length);
+        $("#import-conflict-rows").innerHTML = rows
+          .slice(from, to)
+          .map((r, offset) => {
+            const index = from + offset,
+              label = labels[r.collection] + " · " + r.title;
+            return `<div class="history-row"><label><input type="checkbox" data-import-select="${index}" ${selected.has(index) ? "checked" : ""}>${escapeHtml(label)}</label><select aria-label="${escapeHtml(label)} 충돌 처리" data-import-choice="${index}">${[
+              ["", "기본 정책"],
+              ["copy", "사본 추가"],
+              ["skip", "건너뛰기"],
+              ["replace", "교체"],
+            ]
+              .map(
+                ([value, text]) =>
+                  `<option value="${value}" ${(choices.get(index) || "") === value ? "selected" : ""}>${text}</option>`,
+              )
+              .join("")}</select></div>`;
+          })
+          .join("");
+        $("#import-conflict-range").textContent =
+          ` ${from + 1}~${to} / ${rows.length} `;
+        $("#import-conflict-prev").disabled = conflictPage === 0;
+        $("#import-conflict-next").disabled = to === rows.length;
+        $("#import-policy-status").textContent =
+          `선택 ${selected.size}개 · 개별 정책 ${choices.size}개`;
+        $("#import-select-all").checked = selected.size === rows.length;
+        $("#import-select-all").indeterminate =
+          selected.size > 0 && selected.size < rows.length;
+      };
+      $("#import-conflict-rows").onchange = (event) => {
+        if (event.target.dataset.importChoice !== undefined) {
+          const index = Number(event.target.dataset.importChoice);
+          if (event.target.value) choices.set(index, event.target.value);
+          else choices.delete(index);
+        } else if (event.target.dataset.importSelect !== undefined) {
+          const index = Number(event.target.dataset.importSelect);
+          if (event.target.checked) selected.add(index);
+          else selected.delete(index);
+        }
+        $("#import-policy-status").textContent =
+          `선택 ${selected.size}개 · 개별 정책 ${choices.size}개`;
+        $("#import-select-all").checked = selected.size === rows.length;
+        $("#import-select-all").indeterminate =
+          selected.size > 0 && selected.size < rows.length;
+      };
+      $("#import-select-all").onchange = (event) => {
+        selected.clear();
+        if (event.target.checked) rows.forEach((_, i) => selected.add(i));
+        draw();
+      };
+      $("#apply-import-policy").onclick = () => {
+        const mode = $("#import-batch-mode").value;
+        for (const index of selected) {
+          if (mode) choices.set(index, mode);
+          else choices.delete(index);
+        }
+        draw();
+      };
+      $("#import-conflict-prev").onclick = () => {
+        conflictPage--;
+        draw();
+      };
+      $("#import-conflict-next").onclick = () => {
+        conflictPage++;
+        draw();
+      };
+      draw();
+    }
   }
   function confirmImport(result) {
     const ticket = epoch,

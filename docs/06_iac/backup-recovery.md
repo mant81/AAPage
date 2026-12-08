@@ -123,3 +123,30 @@ V13 사본은 고객 포털/멤버십/QA를 포함한다. 전체 복구에서는
 기존 V12 사본은 V12 실행물과 함께 보존하며 현재 V13 CLI로 강제 읽기/복구하지 않는다.
 
 V14 가입 대기 초대도 전체 사본에 포함하되 복구 시 초기화한다. 단일 회원 복구에는 포함하지 않는다. 보존 작업은 만료 이메일 초대와 탈퇴한 회원의 가입 대기 초대도 정리한다.
+
+## 반복 구간과 대응 실행물
+
+이후 일정의 firstOccurrence는 JSON 확장이며 스키마 번호는 V14다. 이전 실행물은 이 경계를 해석하지 않으므로 스키마 번호만 같다고 이전 JAR 단독 교체를 허용하지 않는다. 빌드 전에 개발 프로세스/포트의 종료를 확인하고 닫힌 DB와 기존 실행물 모두를 별도 사본에 복사해 바이트 해시·소유자 전용 권한을 검증한다. 실패 시 빌드를 진행하지 않는다.
+복구는 대응 JAR/DB를 격리 대상에 함께 준비하고 health/현재성·업무 데이터·삭제 원장을 별도 확인한 뒤 판단한다. 실행물/DB 해시·사본의 격리 기동 근거는 [후속 검증](../10_test/phase-four-refinement-verification.md)에 연결한다. 이 수동 개발 사본은 관리형 암호화/오프사이트 사본이나 실제 운영 RPO/RTO 근거가 아니다.
+
+## 개발 사본 CLI
+
+JDK 25·Linux/POSIX에서 앱을 종료한 후 실행한다. 기존 실행물과 명시한 `.mv.db` 파일을 함께 복사하고 원본을 수정하지 않는다. 빌드하기 전에 성공 상태를 확인한다.
+
+```bash
+bash scripts/development-checkpoint.sh \
+  --jar=build/libs/DIMPage-0.1.0.jar \
+  --database=data/dimpage.mv.db \
+  --directory=data/backups/development-before-change
+bash scripts/development-checkpoint.sh \
+  --verify=data/backups/development-before-change
+```
+
+대상 부모는 미리 존재해야 하고 대상 디렉터리는 새 경로여야 한다. 이미 존재하는 대상·심볼릭 링크 경로·다른 소유자의 입력을 거부한다. 앱이 사용하는 H2 파일은 배타 FileChannel 잠금 획득에 실패하므로 복사하지 않는다. 앱을 자동 종료하지 않으며 실행 중인 JAR를 빌드하는 명령도 포함하지 않는다.
+성공은 `DIMPAGE_CHECKPOINT=READY`, 검증 성공은 `DIMPAGE_CHECKPOINT=VERIFIED`, 실패는 0이 아닌 종료 코드와 고정 오류 코드다. 스크립트/자동화는 실패 시 빌드를 중단해야 한다.
+
+사본 디렉터리 0700·파일 0600에 DIMPage.jar·dimpage.mv.db를 저장한다. 두 원본의 복사 전후 해시·파일 식별자/변경 시각·복사본 해시를 비교하고 manifest.properties를 마지막에 기록한다. 검증은 필수 파일/형식·권한·SHA-256·DIMPage JAR 구조를 다시 검사한다. 실패한 생성이 만든 알려진 파일만 정리하며 기존 사본/원본을 덮어쓰지 않는다.
+이 manifest는 원시 개발 파일의 점검 영수증이며 관리형 백업의 인증/암호화 형식과 다르다. 실제 DB 스키마/업무 내용·실행물 호환성·삭제 원장 최신성이나 재해 복구 수용을 증명하지 않는다. 재기동 확인은 사본을 다시 격리 복제한 대상에서 수행해 보존 사본을 변경하지 않는다.
+사용한 JAR/DB 조합의 호환성은 별도로 검증한다. 스키마 번호가 같아도 JSON 의미가 달라질 수 있다. 생성한 개발 사본은 기존 수동 사본과 동일하게 관리형 35일 자동 정리에서 제외한다.
+
+검증 명령은 `npm run test:checkpoint:cli`이며 실제 개발 DB/키 대신 합성 DB와 실제 JAR를 사용한다. [검증 근거](../10_test/development-checkpoint-verification.md)가 지정 범위와 한계를 소유한다.

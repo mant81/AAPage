@@ -31,7 +31,9 @@
     "test:browser:legal": "node tests/legal-pages.browser.mjs",
     "test:browser:entry": "node tests/auth-entry.browser.mjs",
     "test:browser:customer-portals": "node tests/customer-portals.browser.mjs",
-    "test:browser:customer-accounts": "node tests/customer-portal-accounts.browser.mjs"
+    "test:browser:customer-accounts": "node tests/customer-portal-accounts.browser.mjs",
+    "test:browser:refinement": "node tests/phase-four-refinement.browser.mjs",
+    "test:checkpoint:cli": "node tests/development-checkpoint.cli.mjs"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.0",

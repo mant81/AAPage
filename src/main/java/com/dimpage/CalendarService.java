@@ -48,12 +48,12 @@ public class CalendarService {
     private void activePage(String owner,Object id){PageContent.id(id);if(!engine.pageActive(owner,id))fail(404,"페이지를 찾을 수 없습니다.");}
     private Map<String,Object> event(Map<String,Object> meta,String id){return ReminderEngine.list(meta.get("events")).stream().filter(e->id.equals(e.get("id"))).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"일정을 찾을 수 없습니다."));}
     private void revision(Map<String,Object> event,Object value){if(((Number)event.get("revision")).longValue()!=PageContent.revision(value))fail(409,"일정이 변경되었습니다. 작성 내용을 보관하고 다시 불러오세요.");}
-    private void fields(Map<String,Object> body){for(String key:body.keySet())if(!Set.of("id","revision","scope","occurrence","title","page","timezone","allDay","localStart","localEnd","startDate","endDate","frequency","interval","count","until","remindMinutes").contains(key))CalendarRules.bad("지원하지 않는 일정 필드입니다.");}
+    private void fields(Map<String,Object> body){for(String key:body.keySet())if(!Set.of("id","revision","scope","occurrence","newId","title","page","timezone","allDay","localStart","localEnd","startDate","endDate","frequency","interval","count","until","remindMinutes").contains(key))CalendarRules.bad("지원하지 않는 일정 필드입니다.");}
     public Map<String,Object> initialize(String owner){return load(owner);}
     public Map<String,Object> create(String owner,Map<String,Object> body) {
         var meta=load(owner);fields(body);activePage(owner,body.get("page"));var value=CalendarRules.normalize(body);String id=body.containsKey("id")?PageContent.id(body.get("id")):UUID.randomUUID().toString();value.put("id",id);
         for(var existing:ReminderEngine.list(meta.get("events")))if(id.equals(existing.get("id"))) {
-            boolean equal=((Number)existing.get("revision")).longValue()==1;for(String key:value.keySet())if(!Set.of("revision","scope","occurrence").contains(key))equal&=Objects.equals(existing.get(key),value.get(key));
+            boolean equal=((Number)existing.get("revision")).longValue()==1;for(String key:value.keySet())if(!Set.of("revision","scope","occurrence").contains(key))equal&=Objects.equals(key.equals("firstOccurrence")?existing.getOrDefault(key,existing.get("startDate")):existing.get(key),value.get(key));
             if(equal)return existing;fail(409,"이미 사용한 일정 ID입니다.");
         }
         for(var group:ReminderEngine.list(meta.get("trash")))for(var deleted:ReminderEngine.list(group.get("events")))if(id.equals(deleted.get("id")))fail(409,"휴지통의 일정을 먼저 복원하세요.");
@@ -64,16 +64,29 @@ public class CalendarService {
     @SuppressWarnings("unchecked")
     public Map<String,Object> patch(String owner,String id,Map<String,Object> body) {
         var meta=load(owner);fields(body);var old=event(meta,PageContent.id(id));revision(old,body.get("revision"));
-        String scope=Objects.toString(body.getOrDefault("scope","all"));if(!Set.of("all","single").contains(scope))CalendarRules.bad("수정 범위를 선택하세요.");
-        var updated=new LinkedHashMap<>(old);var patch=new LinkedHashMap<>(body);for(String key:List.of("id","revision","scope","occurrence"))patch.remove(key);
+        String scope=Objects.toString(body.getOrDefault("scope","all"));if(!Set.of("all","single","following").contains(scope))CalendarRules.bad("수정 범위를 선택하세요.");
+        var updated=new LinkedHashMap<>(old);var patch=new LinkedHashMap<>(body);for(String key:List.of("id","revision","scope","occurrence","newId"))patch.remove(key);
+        if("following".equals(scope))return following(owner,meta,old,body,patch);
         if("single".equals(scope)) {
             LocalDate day=CalendarRules.date(body.get("occurrence"));var original=CalendarRules.occurrence(old,day);if(original==null)fail(404,"해당 발생이 없습니다.");
             for(String key:List.of("frequency","interval","count","until"))patch.remove(key);
-            var input=new LinkedHashMap<>(original);input.putAll(patch);input.put("frequency","NONE");input.put("count",0);input.put("until","");input.remove("exceptions");
-            activePage(owner,input.get("page"));var exception=CalendarRules.normalize(input);exception.remove("exceptions");exception.remove("occurrence");
+            var input=new LinkedHashMap<>(original);input.putAll(patch);input.put("frequency","NONE");input.put("count",0);input.put("until","");input.remove("exceptions");input.remove("firstOccurrence");
+            activePage(owner,input.get("page"));var exception=CalendarRules.normalize(input);exception.remove("exceptions");exception.remove("occurrence");exception.remove("firstOccurrence");
             var exceptions=new LinkedHashMap<>((Map<String,Object>)old.get("exceptions"));exceptions.put(day.toString(),exception);updated.put("exceptions",exceptions);
         } else {
-            updated.putAll(patch);activePage(owner,updated.get("page"));updated=new LinkedHashMap<>(CalendarRules.normalize(updated));
+            updated.putAll(patch);
+            LocalDate anchor=CalendarRules.date(old.get("startDate"));
+            LocalDate first=CalendarRules.date(old.getOrDefault("firstOccurrence",old.get("startDate")));
+            LocalDate requested=Boolean.TRUE.equals(updated.get("allDay"))?CalendarRules.date(updated.get("startDate")):CalendarRules.local(updated.get("localStart")).toLocalDate();
+            boolean ruleChanged=!sameScheduleValue("frequency",old.get("frequency"),updated.get("frequency"))||!sameScheduleValue("interval",old.get("interval"),updated.get("interval"));
+            if(!requested.equals(anchor))updated.remove("firstOccurrence");
+            else if(ruleChanged&&first.isAfter(anchor)){
+                long days=ChronoUnit.DAYS.between(anchor,first);
+                for(String key:List.of("localStart","localEnd"))updated.put(key,CalendarRules.local(updated.get(key)).plusDays(days).toString());
+                for(String key:List.of("startDate","endDate"))updated.put(key,CalendarRules.date(updated.get(key)).plusDays(days).toString());
+                updated.remove("firstOccurrence");
+            }
+            activePage(owner,updated.get("page"));updated=new LinkedHashMap<>(CalendarRules.normalize(updated));
             boolean changed=false;for(String key:List.of("timezone","allDay","localStart","localEnd","frequency","interval","count","until"))changed|=!Objects.equals(old.get(key),updated.get(key));
             if(changed)updated.put("exceptions",new LinkedHashMap<String,Object>());
         }
@@ -86,8 +99,48 @@ public class CalendarService {
         if("single".equals(scope)) {
             String date=CalendarRules.date(body.get("occurrence")).toString();if(!CalendarRules.member(event,LocalDate.parse(date)))fail(404,"해당 발생이 없습니다.");
             var exceptions=new LinkedHashMap<>((Map<String,Object>)event.get("exceptions"));exceptions.put(date,Map.of("cancelled",true));event.put("exceptions",exceptions);event.put("revision",((Number)event.get("revision")).longValue()+1);
+        } else if("following".equals(scope)){
+            LocalDate day=CalendarRules.date(body.get("occurrence"));if(!CalendarRules.member(event,day))fail(404,"해당 발생이 없습니다.");
+            long before=CalendarRules.period(event,day)-CalendarRules.period(event,CalendarRules.date(event.getOrDefault("firstOccurrence",event.get("startDate"))));
+            if(before==0){var values=new ArrayList<>(ReminderEngine.list(meta.get("events")));values.remove(event);meta.put("events",values);}else{truncate(event,day,before);event.put("revision",((Number)event.get("revision")).longValue()+1);event.put("updatedAt",clock.instant().toString());}
         } else if("all".equals(scope)){var values=new ArrayList<>(ReminderEngine.list(meta.get("events")));values.remove(event);meta.put("events",values);}else CalendarRules.bad("삭제 범위를 선택하세요.");
         write(owner,meta);
+    }
+    @SuppressWarnings("unchecked")
+    private Map<String,Object> following(String owner,Map<String,Object> meta,Map<String,Object> old,Map<String,Object> body,Map<String,Object> patch){
+        LocalDate day=CalendarRules.date(body.get("occurrence"));if("NONE".equals(old.get("frequency"))||CalendarRules.occurrence(old,day)==null)fail(404,"수정할 반복 발생이 없습니다.");
+        long prior=CalendarRules.period(old,day)-CalendarRules.period(old,CalendarRules.date(old.getOrDefault("firstOccurrence",old.get("startDate"))));
+        long days=ChronoUnit.DAYS.between(CalendarRules.date(old.get("startDate")),day);
+        var scheduled=new LinkedHashMap<>(old);scheduled.put("localStart",LocalDateTime.parse(old.get("localStart").toString()).plusDays(days).toString());scheduled.put("localEnd",LocalDateTime.parse(old.get("localEnd").toString()).plusDays(days).toString());scheduled.put("startDate",day.toString());scheduled.put("endDate",CalendarRules.date(old.get("endDate")).plusDays(days).toString());
+        var input=new LinkedHashMap<>(scheduled);input.putAll(patch);
+        LocalDate requested=Boolean.TRUE.equals(input.get("allDay"))?CalendarRules.date(input.get("startDate")):CalendarRules.local(input.get("localStart")).toLocalDate();
+        boolean rebase=!requested.equals(day)||!sameScheduleValue("frequency",old.get("frequency"),input.get("frequency"))||!sameScheduleValue("interval",old.get("interval"),input.get("interval"));
+        if(!rebase){
+            // Move edited occurrence values back onto the existing recurrence anchor, retaining month-end phase.
+            for(String key:List.of("localStart","localEnd"))input.put(key,CalendarRules.local(input.get(key)).minusDays(days).toString());
+            for(String key:List.of("startDate","endDate"))input.put(key,CalendarRules.date(input.get(key)).minusDays(days).toString());
+            input.put("firstOccurrence",day.toString());
+        }else input.remove("firstOccurrence");
+        int count=((Number)old.get("count")).intValue();if(!patch.containsKey("count"))input.put("count",count==0?0:count-(int)prior);
+        input.put("exceptions",new LinkedHashMap<String,Object>());activePage(owner,input.get("page"));var next=CalendarRules.normalize(input);
+        String id=prior==0?old.get("id").toString():body.containsKey("newId")?PageContent.id(body.get("newId")):UUID.randomUUID().toString();
+        if(prior>0){for(var e:ReminderEngine.list(meta.get("events")))if(id.equals(e.get("id")))fail(409,"이미 사용한 이후 일정 ID입니다.");for(var group:ReminderEngine.list(meta.get("trash")))for(var e:ReminderEngine.list(group.get("events")))if(id.equals(e.get("id")))fail(409,"휴지통 일정 ID입니다.");}
+        next.put("id",id);next.put("revision",prior==0?((Number)old.get("revision")).longValue()+1:1L);next.put("createdAt",prior==0?old.getOrDefault("createdAt",clock.instant().toString()):clock.instant().toString());next.put("updatedAt",clock.instant().toString());
+        var values=new ArrayList<>(ReminderEngine.list(meta.get("events")));
+        if(prior==0)values.set(values.indexOf(old),next);else{truncate(old,day,prior);old.put("revision",((Number)old.get("revision")).longValue()+1);old.put("updatedAt",clock.instant().toString());values.add(next);}
+        meta.put("events",values);
+        // Inherit delivered occurrence markers without fabricating a second notification/delivery count.
+        if(prior>0)for(var job:reminders.jobs(owner))if("event".equals(job.get("type"))&&old.get("id").equals(job.get("resource"))&&!Boolean.TRUE.equals(job.get("snoozed"))&&Set.of("DELIVERED","INHERITED").contains(job.get("state"))){LocalDate occurrence=LocalDate.parse(job.get("occurrence").toString());if(!occurrence.isBefore(day)&&CalendarRules.member(next,occurrence)){var marker=new LinkedHashMap<>(job);marker.put("id",ReminderEngine.key(owner+":event:"+id+":"+occurrence));marker.put("resource",id);marker.put("state","INHERITED");if(reminders.job(owner,marker.get("id").toString())==null)reminders.insertJob(marker);}}
+        write(owner,meta);return next;
+    }
+    private boolean sameScheduleValue(String key,Object left,Object right){
+        if(Set.of("localStart","localEnd").contains(key))return CalendarRules.local(left).equals(CalendarRules.local(right));
+        if(key.equals("interval")&&left instanceof Number a&&right instanceof Number b)return Double.compare(a.doubleValue(),b.doubleValue())==0;
+        return Objects.equals(left,right);
+    }
+    @SuppressWarnings("unchecked") private void truncate(Map<String,Object> event,LocalDate day,long count){
+        if(((Number)event.get("count")).intValue()>0){event.put("count",(int)count);event.put("until","");}else event.put("until",day.minusDays(1).toString());
+        var kept=new LinkedHashMap<String,Object>();for(var e:((Map<String,Object>)event.get("exceptions")).entrySet())if(e.getKey().compareTo(day.toString())<0)kept.put(e.getKey(),e.getValue());event.put("exceptions",kept);
     }
     public Map<String,Object> calendar(String owner,String from,String to,String timezone) {
         var meta=load(owner);LocalDate a=CalendarRules.date(from),b=CalendarRules.date(to);if(!b.isAfter(a)||ChronoUnit.DAYS.between(a,b)>94)CalendarRules.bad("조회 범위는 1~94일입니다.");
@@ -142,7 +195,7 @@ public class CalendarService {
                     var day=CalendarRules.date(entry.getKey());if(!CalendarRules.member(clean,day))CalendarRules.bad("반복 규칙 밖의 예외입니다.");
                     var value=TransferFormat.object(entry.getValue());
                     if(Boolean.TRUE.equals(value.get("cancelled")))exceptions.put(day.toString(),Map.of("cancelled",true));
-                    else {var single=importEvent(owner,value);single.put("frequency","NONE");single.put("count",0);single.put("until","");single.remove("exceptions");exceptions.put(day.toString(),single);}
+                    else {var single=importEvent(owner,value);single.put("frequency","NONE");single.put("count",0);single.put("until","");single.remove("exceptions");single.remove("firstOccurrence");exceptions.put(day.toString(),single);}
                 }
             }
             clean.put("exceptions",exceptions);clean.put("id",id);clean.put("revision",old==null?1L:((Number)old.get("revision")).longValue()+1);
@@ -154,7 +207,7 @@ public class CalendarService {
     }
     private Map<String,Object> importEvent(String owner,Map<String,Object> input) {
         var clean=new LinkedHashMap<String,Object>();
-        for(String field:List.of("title","page","timezone","allDay","localStart","localEnd","startDate","endDate","frequency","interval","count","until","remindMinutes"))if(input.containsKey(field))clean.put(field,input.get(field));
+        for(String field:List.of("title","page","timezone","allDay","localStart","localEnd","startDate","endDate","frequency","interval","count","until","remindMinutes","firstOccurrence"))if(input.containsKey(field))clean.put(field,input.get(field));
         if(!clean.containsKey("localStart")&&!Boolean.TRUE.equals(clean.get("allDay"))) {
             var day=CalendarRules.date(input.get("date"));String time=Objects.toString(input.getOrDefault("time","09:00"));if(time.isBlank())time="09:00";
             try{var start=day.atTime(LocalTime.parse(time));clean.put("localStart",start.toString());clean.put("localEnd",start.plusHours(1).toString());}catch(DateTimeException exception){PageContent.bad();}

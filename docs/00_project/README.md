@@ -47,3 +47,11 @@
 - [Phase 3 통합 후보 검증](../10_test/phase-three-completion-verification.md): 최신 후보·로컬 완료 범위·외부 게이트.
 
 - [프로젝트 고객 QA 실행](customer-portal-plan.md): 로그인 진입 보완·고객별 프로젝트 URL/권한·V13·완료 기준.
+
+- [반복·가져오기 후속 실행](phase-four-refinement-plan.md): 확정한 웹 개선 범위와 남은 인계.
+
+- [개발 사본 도구 인계](development-checkpoint-plan.md): 닫힌 DB/실행물 사본과 남은 검증 경계.
+
+- [일정 검토 결함 수정](calendar-review-fixes-plan.md): 분리 구간 경계와 종일 전환 보존.
+
+- [일정 검토 결함 수정 인계](calendar-review-fixes-plan.md): 구간 경계/종일 전환 검증과 남은 범위.

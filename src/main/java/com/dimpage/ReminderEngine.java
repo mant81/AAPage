@@ -43,7 +43,7 @@ public class ReminderEngine {
         for(var plan:planned.values()) {
             var old=existing.get(plan.get("id").toString());
             if(old==null){if(number(plan,"due")>=now.toEpochMilli())reminders.insertJob(plan);}
-            else if(!Set.of("DELIVERED","EXPIRED").contains(old.get("state"))) {
+            else if(!Set.of("DELIVERED","EXPIRED","INHERITED").contains(old.get("state"))) {
                 boolean changed=number(old,"start")!=number(plan,"start")||number(old,"scheduled")!=number(plan,"scheduled");
                 if(changed||"CANCELLED".equals(old.get("state"))) {
                     plan.put("state",number(plan,"due")<now.toEpochMilli()?"CANCELLED":"PENDING");reminders.updateJob(plan);

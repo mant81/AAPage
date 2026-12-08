@@ -126,4 +126,21 @@ class TransferDomainTest {
         var restore=service.preview(target,Map.of("password",password,"mode","copy","manifest",manifest,"vaultPolicy","replace","consent",true));assertEquals("READY",restore.get("state"));commit(target,restore);
         assertEquals(capsule,data(exported(target,true,"json")).get("vault"));assertTrue(pages.allPages(id(target)).stream().anyMatch(p->List.of(ref).equals(p.get("vaultRefs"))));
     }
+    @Test void mixedPoliciesPreserveSkippedOriginalsAndRemapCopiedDependencies(){
+        var owner=user();var manifest=fixture(owner);items(manifest,"pages").stream().filter(p->"p".equals(p.get("id"))).findFirst().orElseThrow().put("title","교체할 부모");
+        var decisions=Map.of("spaces",Map.of("s","skip"),"pages",Map.of("p","replace","c","copy"),"tasks",Map.of("t","copy"),"events",Map.of("e","skip"));
+        var plan=service.preview(owner,Map.of("password",password,"manifest",manifest,"mode","replace","decisions",decisions));assertEquals("READY",plan.get("state"),plan.toString());assertEquals("부모",pages.read(id(owner),"p").get("title"));assertEquals(2,count("dim_pages",id(owner)));
+        var applied=commit(owner,plan);assertEquals(applied,commit(owner,plan));assertEquals(2,((Number)TransferFormat.object(applied.get("pagesAndSpaces")).get("created")).intValue()+((Number)TransferFormat.object(applied.get("tasks")).get("created")).intValue());assertEquals(1,TransferFormat.object(applied.get("pagesAndSpaces")).get("skipped"));assertEquals(1,TransferFormat.object(applied.get("events")).get("skipped"));
+        assertEquals(3,count("dim_pages",id(owner)));assertEquals("교체할 부모",pages.read(id(owner),"p").get("title"));var restored=exported(owner,false,"json");var child=items(restored,"pages").stream().filter(p->!Set.of("p","c").contains(p.get("id"))).findFirst().orElseThrow();assertEquals("p",child.get("parent"));assertTrue(child.get("body").toString().contains("[부모](/?page=p)"));assertTrue(items(restored,"tasks").stream().anyMatch(t->child.get("id").equals(t.get("page"))));assertEquals("c",items(restored,"events").getFirst().get("page"));
+    }
+    @Test void mixedInvalidChoicesAndGraphsRollbackAndPreparedChoicesCannotBypassCas(){
+        var owner=user();var manifest=fixture(owner);var before=exported(owner,false,"json");
+        for(var choices:List.of(Map.of("pages",Map.of("absent","copy")),Map.of("pages",Map.of("p","unknown")),Map.of("vault",Map.of("x","replace")),Map.of("spaces",Map.of("s","copy"),"pages",Map.of("p","skip","c","copy")))){var plan=service.preview(owner,Map.of("password",password,"manifest",manifest,"mode","replace","decisions",choices));assertEquals("FAILED",plan.get("state"));assertEquals(2,count("dim_pages",id(owner)));assertEquals("부모",pages.read(id(owner),"p").get("title"));}
+        var plan=service.preview(owner,Map.of("password",password,"manifest",manifest,"mode","skip","decisions",Map.of("pages",Map.of("c","copy"),"tasks",Map.of("t","copy"))));assertEquals("READY",plan.get("state"),plan.toString());pages.patch(id(owner),"p",Map.of("revision",1,"title","확정 전 다른 변경"));status(409,()->commit(owner,plan));assertEquals(2,count("dim_pages",id(owner)));
+    }
+    @Test void followingRangeRoundTripsWithoutDuplicatingEarlierOccurrences(){
+        var source=user();fixture(source);calendar.patch(id(source),"e",Map.of("revision",2,"scope","following","occurrence","2027-01-12","title","이후 구간"));var manifest=exported(source,false,"bundle");var target=user();var plan=preview(target,manifest,"copy");assertEquals("READY",plan.get("state"),plan.toString());commit(target,plan);
+        var values=(List<Map<String,Object>>)calendar.calendar(id(target),"2027-01-01","2027-02-01","Asia/Seoul").get("occurrences");assertEquals(List.of("2027-01-05","2027-01-12","2027-01-19"),values.stream().map(e->e.get("occurrence")).toList());
+    }
+
 }

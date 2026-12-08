@@ -1,7 +1,7 @@
 # Phase 3 출시 준비 결과
 
-[프로젝트 관리](README.md)에 속한다. 2026-12-01 KST 기준이며 결과는 완료/미완료로 표시한다.
-현재 후보·실제 명령·수치·재사용 범위·한계는 [통합 검증](../10_test/phase-three-completion-verification.md)이 소유한다.
+[프로젝트 관리](README.md)에 속한다. 2026-12-07 KST 기준이며 결과는 완료/미완료로 표시한다.
+최신 변경 후보와 반복 충돌·대응 실행물/사본 점검은 [후속 검증](../10_test/phase-four-refinement-verification.md), 기존 부하/운영 검사는 [통합 검증](../10_test/phase-three-completion-verification.md)이 소유한다.
 
 **Phase 3 전체 완료 여부: 미완료**
 
@@ -18,6 +18,7 @@
 | 로컬 컨테이너 배포·재시작·실패 후보 롤백 | 완료 | 비루트·읽기 전용·실제 데이터 지속 확인 |
 | HTTP 전 경로 익명/CSRF와 지정 타 회원 누출 검사 | 완료 | H2/MariaDB 각각 85/57 경로·34개 타 자원·목록 11개 |
 | 운영자 정보 고지·버전별 개별 가입 동의·라이선스 고지 | 완료 | 최석순·대한민국·mant@nate.com, 법적 승인 별도 |
+| 이후 일정 다중 창 반복 충돌·닫힌 DB/대응 실행물 사본 | 완료 | [후속 검증](../10_test/phase-four-refinement-verification.md)·[개발 사본 도구](../10_test/development-checkpoint-verification.md)의 지정 로컬 범위, 실제 운영 복구 제외 |
 | Firefox/WebKit·실제 OS IME·스크린리더/장기 장치 | 미완료 | 브라우저 다운로드 403, 환경 설정 적용과 실제 장치 필요 |
 | 운영 키/감사·독립 매체/연속 원장·RPO/RTO·35일 실제 보존 | 미완료 | 로컬 절차/도구 완료, 실제 운영 조건 필요 |
 | 독립 외부 보안·법적/라이선스 수용·원격 CI·고객 수용·공개 배포 | 미완료 | [외부 게이트](../10_test/phase-three-completion-verification.md#외부-게이트와-인계) |

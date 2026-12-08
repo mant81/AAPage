@@ -59,6 +59,8 @@
 ## 일정과 예약 원본
 
 일정 정의·개별 발생 예외는 payload.events에서 개별 revision으로 관리한다.
+firstOccurrence는 반복 기준 localStart와 별개인 구간의 첫 원래 발생 날짜다. 없는 기존 항목은 startDate를 사용한다. count는 이 구간에서 센다. 중간 분리는 원본 종료/예외를 줄이고 이후 구간을 새 ID로 추가한다. JSON 확장이며 DDL은 V14를 유지한다.
+분리 전 DELIVERED/INHERITED 예약의 해당 발생은 새 구간에 INHERITED 표식으로 계승한다. 표식은 재발송/전달 건수 증가 없이 유지하며 알림 행을 복제하지 않는다.
 calendarProtocol=2·notificationProtocol=2는 일정 API에서 사용자별 원본 전환을 표시한다.
 기존 알림의 JSON·ID·읽음 상태를 보존하며 시각이 불명확하면 원본의 미확정 상태를 유지한다.
 중복 ID·잘못된 원본은 전체 트랜잭션을 취소한다.
@@ -82,7 +84,7 @@ stickyView는 page·x·y·width·height·color·restore를 저장한다. 본문�
 JSON manifest의 data는 활성 spaces/pages/tasks/events와 선택적 암호문 vault다.
 페이지 과거 버전·휴지통·회원·알림·환경 설정은 복원 원본에 포함하지 않는다.
 참조 재매핑은 사본 모드의 공간/페이지/업무/일정 ID와 반복 예외의 페이지 ID에 적용한다.
-문서 체크 항목 itemId는 페이지 내부 식별자로 유지한다.
+문서 체크 항목 itemId는 페이지 내부 식별자로 유지한다. 혼합 정책은 컬렉션/원본 ID별 사본 매핑과 건너뛴 수를 준비하고 서버 임시 payload에 저장한다. 구간 반복 firstOccurrence도 이동식 사본에 보존한다.
 
 Flyway V5의 dim_data_transfers는 owner_id/id 복합 PK와 workspace FK를 갖는다.
 kind/state·토큰 SHA-256·생성/만료 UTC epoch ms·대상 버전 SHA-256·임시 payload·영수증 JSON을 저장한다.

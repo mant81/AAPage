@@ -33,7 +33,9 @@ final class CalendarRules {
         int count=number(input.getOrDefault("count",0),0,1000);String until=text(input.getOrDefault("until",""),10,false);
         if(count>0&&!until.isEmpty())bad("반복 종료일과 횟수 중 하나만 선택하세요.");
         if(!until.isEmpty()&&date(until).isBefore(start.toLocalDate()))bad("반복 종료일은 시작 이후여야 합니다.");
-        value.put("count",count);value.put("until",until);value.put("remindMinutes",number(input.getOrDefault("remindMinutes",-1),-1,10080));
+        String first=text(input.getOrDefault("firstOccurrence",start.toLocalDate().toString()),10,true);
+        if(period(value,date(first))<0||(!until.isEmpty()&&date(until).isBefore(date(first))))bad("반복 구간의 시작 발생을 확인하세요.");
+        value.put("firstOccurrence",first);value.put("count",count);value.put("until",until);value.put("remindMinutes",number(input.getOrDefault("remindMinutes",-1),-1,10080));
         value.putIfAbsent("exceptions",new LinkedHashMap<String,Object>());return value;
     }
     static long period(Map<String,Object> event,LocalDate day) {
@@ -47,7 +49,8 @@ final class CalendarRules {
     static boolean member(Map<String,Object> event,LocalDate day) {
         long index=period(event,day);if(index<0||("NONE".equals(event.get("frequency"))&&index!=0))return false;
         int count=((Number)event.get("count")).intValue();String until=event.get("until").toString();
-        return (count==0||index<count)&&(until.isEmpty()||!day.isAfter(LocalDate.parse(until)));
+        long first=period(event,LocalDate.parse(Objects.toString(event.getOrDefault("firstOccurrence",event.get("startDate")))));
+        return index>=first&&(count==0||index-first<count)&&(until.isEmpty()||!day.isAfter(LocalDate.parse(until)));
     }
     @SuppressWarnings("unchecked")
     static Map<String,Object> occurrence(Map<String,Object> event,LocalDate day) {

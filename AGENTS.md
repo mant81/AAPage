@@ -63,3 +63,7 @@ Firefox/WebKit은 `npm run test:browser:engines`로 검사하며 먼저 해당 P
 로그인 진입/세션 격리는 `npm run test:browser:entry`, 프로젝트별 고객 QA는 `npm run test:browser:customer-portals`로 검사한다. 현재 변경 후보는 [고객 QA 검증](docs/10_test/customer-portal-verification.md)이 소유한다.
 
 다중 담당자/가입 대기 초대·요청자 통계는 `npm run test:browser:customer-accounts`로 검증한다. 최신 후보는 [계정·통계 검증](docs/10_test/customer-qa-accounts-verification.md)에 연결한다.
+
+이후 일정·혼합 가져오기와 반복 다중 창 충돌은 `npm run test:browser:refinement`로 검사한다. 최신 변경 후보와 사본/회귀 범위는 [후속 검증](docs/10_test/phase-four-refinement-verification.md)을 따른다.
+
+재빌드 전 닫힌 개발 DB/JAR의 신규 사본·해시/권한·잠금 거부는 [개발 사본 CLI](docs/06_iac/backup-recovery.md#개발-사본-cli)를 따른다. `npm run test:checkpoint:cli`는 실제 개발 데이터를 사용하지 않는 합성 fixture 검사다. 도구 검증만 변경했으면 동일한 앱 클래스/JAR의 기존 서버·브라우저 근거를 재사용하고 새 도구의 영향 검사를 실행한다.
